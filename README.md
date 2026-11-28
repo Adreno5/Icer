@@ -19,6 +19,6 @@ node --test harness/icer-harness.test.mjs harness/final-report.test.mjs harness/
 node harness/icer-harness.mjs --case all --output harness/tmp/recheck.json
 ```
 
-数据 Harness 不依赖浏览器或第三方包；驱动网页注册的正式自动驾驶入口，而不是另写一套模拟算法。初始地图、扰动、基线输入和终点判据不变，每个场景独立再跑并逐 tick 回放实际 WASD。默认验收要求五张主图**分别**更快、更贴线且整船离冰不增加；其他场景的逐项取舍另列，不以汇总数字掩盖。详见 [Harness 用法](harness/README.md) 与 [逐图实测](harness/reports/final/REPORT.md)。
+数据 Harness 不依赖浏览器或第三方包；驱动网页注册的正式自动驾驶入口，而不是另写一套模拟算法。初始地图、扰动、基线输入和终点判据不变，每个场景独立再跑并逐 tick 回放实际 WASD。默认验收要求五张主图**分别**更快、更贴线且整船离冰不增加；其他场景的逐项取舍另列，不以汇总数字掩盖。详见 [Harness 用法](harness/README.md) 与 [逐图实测](harness/reports/final/REPORT.md)。也可以直接查看[两张实测图：五主图对照与宽 U 弯航迹](harness/figures/README.md)。
 
 另可用 `python controller_regression.py --headless` 运行 Edge/Playwright 实际页面测试。Mod 的离线构建与纯 Kotlin 验证分别为 `./gradlew --offline build` 和 `./harness/run-navigation.ps1 -Courses`，在其 Mod 目录运行。
