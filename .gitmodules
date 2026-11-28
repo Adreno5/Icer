@@ -1,0 +1,3 @@
+[submodule "icer-release"]
+	path = github/Minecraft Mod
+	url = https://github.com/Adreno5/Icer.git

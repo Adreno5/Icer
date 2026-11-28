@@ -1,0 +1,4 @@
+# The data harness can reconstruct its original page from Git; candidate runs are not source.
+/harness/tmp/
+__pycache__/
+.ruff_cache/

@@ -255,14 +255,14 @@
     <label class="information-option" title="在 B 点平移显示 P 点切线；黄色切线与红色移动方向之间的扇形表示夹角。静止时不显示移动方向。"><input type="checkbox" data-information="direction" checked><span class="information-swatch" style="--ink:#dcdcaa" aria-hidden="true"></span>移动方向 / P 切线</label>
     <label class="information-option" title="青色船头与红色移动方向之间的内层扇形表示侧滑角。"><input type="checkbox" data-information="slip"><span class="information-swatch" style="--ink:#58c4dd" aria-hidden="true"></span>船头 / 移动方向</label>
     <label class="information-option" title="按 P 点切线分解当前世界速度；黄色为切向分量，紫色为法向分量，虚线构成向量平行四边形。"><input type="checkbox" data-information="velocity"><span class="information-swatch" style="--ink:#c8a0d0" aria-hidden="true"></span>速度分解</label>
-    <label class="information-option" title="船底接触范围与冰面边缘；橙色法向箭头表示以 0.04 侧向推力消除横向速度所需的距离。"><input type="checkbox" data-information="clearance"><span class="information-swatch" style="--ink:#ce9178" aria-hidden="true"></span>船体 / 侧向停止距离</label>
-    <label class="information-option" title="自动模式：紫色是求解推力，青色是下一 tick 实际按键推力，虚线分解切向和法向；圆表示 W 的 0.04 推力幅值。"><input type="checkbox" data-information="thrust" checked><span class="information-swatch" style="--ink:#c586c0" aria-hidden="true"></span>目标 / 实际推力</label>
-    <label class="information-option" title="自动模式：每根细箭头是转向预测中一 tick 的 W 推力。阶梯图绿色为累计可用侧向推力，橙色为累计需求；底部填充比例为最终 W 占空比，细竖线为累计求解占空比。"><input type="checkbox" data-information="cumulative" checked><span class="information-swatch" style="--ink:#b5cea8" aria-hidden="true"></span>累计 W 求解过程</label>
-    <label class="information-option" title="自动模式：散点是实际搜索过的纵向推力及代价，颜色由暗到亮表示搜索先后；底部两排区间显示两支黄金分割搜索的收敛，紫色菱形是最优 W 候选。"><input type="checkbox" data-information="search"><span class="information-swatch" style="--ink:#d7ba7d" aria-hidden="true"></span>候选解 / 搜索收敛</label>
-    <label class="information-option" title="自动模式：青色弧线和端点表示求解器转向预测中的逐 tick 船头，灰色虚线表示完全释放按键后的角速度衰减。"><input type="checkbox" data-information="rotation"><span class="information-swatch" style="--ink:#9cdcfe" aria-hidden="true"></span>转向 / 旋转惯性</label>
+    <label class="information-option" title="船底接触范围与冰面边缘；橙色法向箭头表示以全部 W 推力消除横向速度所需的距离。"><input type="checkbox" data-information="clearance"><span class="information-swatch" style="--ink:#ce9178" aria-hidden="true"></span>船体 / 侧向停止距离</label>
+    <label class="information-option" title="紫色是预测早段沿目标船头的拟合平均推力 a₁；青色是本 tick 所选按键的真实推力，已扣除阻尼。两者共用比例，虚线圆是 W 的推力幅值。"><input type="checkbox" data-information="thrust" checked><span class="information-swatch" style="--ink:#c586c0" aria-hidden="true"></span>早段平均 / 本步推力</label>
+    <label class="information-option" title="在求解器本次前瞻时长内保持当前 W/A/S/D，用真实物理逐 tick 推演；点是船位，方框是末端船体。它不是之后每 tick 重选按键的轨迹。"><input type="checkbox" data-information="prediction" checked><span class="information-swatch" style="--ink:#7ec8c8" aria-hidden="true"></span>保持按键 / 前瞻预测</label>
+    <label class="information-option" title="只列所选转向下的释放、W、S。每行是该按键组跨全部转向时长的最低预测代价，箭头只表示首步输入相同；安全列直接显示核心给该首步的 safe 标志，不代表后续整个预测窗口都在冰上。"><input type="checkbox" data-information="candidates"><span class="information-swatch" style="--ink:#d7ba7d" aria-hidden="true"></span>所选转向 / 三候选</label>
+    <label class="information-option" title="虚线是目标船头，蓝色是求解器给出的下一 tick 船头；面板给出目标与预测末船头的有符号角差，以及本步的路线参考角速度。"><input type="checkbox" data-information="rotation"><span class="information-swatch" style="--ink:#9cdcfe" aria-hidden="true"></span>下一船头 / 转向诊断</label>
     <label class="information-option" title="粉色垂线连接 B 与路线最近投影点，直角标记表示法向偏差，短虚线是该处路线切线。"><input type="checkbox" data-information="projection"><span class="information-swatch" style="--ink:#e695b8" aria-hidden="true"></span>路线投影 / 横向偏差</label>
-    <label class="information-option" title="黄色虚线将路线局部曲率平移到 B 点；法向箭头表示 v沿线² × 曲率的侧向推力需求，绿色表示不超过 W 的 0.04 能力，红色表示超过。两侧短刻线表示 0.04。"><input type="checkbox" data-information="curvature"><span class="information-swatch" style="--ink:#e5c07b" aria-hidden="true"></span>路线曲率 / 转弯需求</label>
-    <label class="information-option" title="沿 B-P 弦线显示 16 处船体冰面采样：绿色为船底全部接触冰，红色为触及普通地面；四个方框表示实际船体覆盖范围。离散采样用于观察局部接触情况。"><input type="checkbox" data-information="chord"><span class="information-swatch" style="--ink:#98c379" aria-hidden="true"></span>B-P 弦线 / 冰面采样</label>
+    <label class="information-option" title="黄色虚线将路线局部曲率平移到 B 点；法向箭头表示 v沿线² × 曲率的侧向推力需求，绿色表示不超过 W 的推力幅值，红色表示超过。两侧短刻线表示 W 的推力幅值。"><input type="checkbox" data-information="curvature"><span class="information-swatch" style="--ink:#e5c07b" aria-hidden="true"></span>路线曲率 / 转弯需求</label>
+    <label class="information-option" title="从决策 tick 的船位到可视 P：每段线按连续整船扫掠判定冰面，红色表示跨到地面；点和方框显示该处船底。选定目标只在旧弦不安全时回撤；显示点沿安全弧长平滑前进，不安全立即切换。"><input type="checkbox" data-information="chord"><span class="information-swatch" style="--ink:#98c379" aria-hidden="true"></span>B-P 弦线 / 整船扫掠</label>
     <label class="information-option" title="高亮船底实际接触的方块：蓝色为蓝冰，绿色为浮冰，浅蓝为普通冰，红色为普通地面。内环按接触方块数显示材质比例，外环填充表示当前速度和角速保留系数。"><input type="checkbox" data-information="contacts"><span class="information-swatch" style="--ink:#4ec9b0" aria-hidden="true"></span>接触方块 / 摩擦</label>
     <label class="information-option" title="从 B 点绘制一 tick 速度合成：红色是当前速度，灰色是阻尼后速度，青色是下一 tick 速度；橙色连接表示阻尼损失，绿色连接表示实际按键推力。所有向量使用同一比例。"><input type="checkbox" data-information="acceleration"><span class="information-swatch" style="--ink:#d19a66" aria-hidden="true"></span>阻尼 / 速度更新</label>
     <label class="information-option" title="从当前真实 tick 状态释放全部按键，按实际地面摩擦预测未来 24 tick。轨迹点间距显示减速，终点箭头显示仍在衰减的船头旋转；绿色为全船体在冰上，红色为接触普通地面。"><input type="checkbox" data-information="coast"><span class="information-swatch" style="--ink:#7ec8c8" aria-hidden="true"></span>释放按键 / 滑行预测</label>
@@ -325,9 +325,10 @@
     <div class="metric"><span>角速</span><strong id="m-omega">0.00°/t</strong></div>
     <div class="metric"><span>摩擦</span><strong id="m-friction">0.989</strong></div>
     <div class="metric"><span>输入</span><strong id="m-input">—</strong></div>
-    <div class="metric"><span id="m-route-progress-label">p 进度</span><strong id="m-route-progress">—</strong></div>
-    <div class="metric"><span id="m-route-error-label">b-p</span><strong id="m-route-error">—</strong></div>
-    <div class="metric icer-only"><span>W 占空</span><strong id="m-route-demand">—</strong></div>
+    <div class="metric"><span id="m-route-progress-label">路线进度</span><strong id="m-route-progress">—</strong></div>
+    <div class="metric"><span id="m-route-error-label">距路线</span><strong id="m-route-error">—</strong></div>
+    <div class="metric icer-only"><span>可视 P</span><strong id="m-target-progress">—</strong></div>
+    <div class="metric icer-only"><span title="预测窗口内的归一化正向推力需求（0–1），不是 W 按键历史。">预测正推比</span><strong id="m-route-demand">—</strong></div>
     <div class="metric icer-only"><span>目标角</span><strong id="m-route-heading">—</strong></div>
   </div>
   <div id="drive-keys" aria-hidden="true"><span class="key w">W</span><span class="key a">A</span><span class="key s">S</span><span class="key d">D</span></div>
@@ -337,14 +338,418 @@
   <script src="vendor/tf-backend-webgpu.min.js"></script>
   <script src="transformer_policy.js"></script>
   <script src="deep_workbench.js"></script>
+  <!-- BEGIN INLINE: icer-guidance.js -->
+  <script id="icer-guidance">
+/* Icer horizontal guidance. All lengths are blocks, angles in the API are degrees,
+ * time is the game's input tick. The caller owns geometry, contact and actuators. */
+(() => {
+  'use strict';
+  const deg = 180 / Math.PI;
+  const clamp = (v, low, high) => Math.min(high, Math.max(low, v));
+  const angleOf = (x, z) => Math.atan2(-x, z) * deg;
+  const difference = (a, b) => Math.atan2(Math.sin((a - b) / deg), Math.cos((a - b) / deg)) * deg;
+
+  // Work backwards in arc length: v_in² = v_out² + 2 a ds. Budget lateral
+  // acceleration first. The remaining W component can point against the velocity
+  // after the bow turns. Passive drag contributes to deceleration once.
+  function build(length, at, model, frictionAt) {
+    const count = Math.max(1, Math.ceil(length / model.halfWidth));
+    const spacing = length / count;
+    const k = new Float64Array(count + 1),
+      f = new Float64Array(count + 1),
+      limit = new Float64Array(count + 1);
+    for (let i = 0; i <= count; ++i) {
+      const p = at(i * spacing);
+      k[i] = p.curvature;
+      f[i] = frictionAt(p.x, p.z);
+      limit[i] = k[i] === 0 ? Infinity : model.forward / Math.abs(k[i]);
+    }
+    // A change of signed curvature changes the required slip thrust. While the
+    // bow slews from the old lateral component to its new normal, only its
+    // projected W impulse is available. Integrate that fraction over the
+    // actuator's rest-to-rest yaw manoeuvre; steady bends retain all of W.
+    for (let i = 1; i <= count; ++i) {
+      if (!k[i] || k[i - 1] / k[i] >= 1) continue;
+      const previous = (k[i - 1] + (i > 1 ? k[i - 2] : k[i - 1])) / 2;
+      const from = Math.asin(clamp(previous / k[i], -1, 1)),
+        angle = Math.PI / 2 - from;
+      if (!angle) continue;
+      const steps = Math.ceil(2 * Math.sqrt((angle * deg) / model.yawStep));
+      let total = 0;
+      for (let t = 0; t < steps; ++t) {
+        const u = t / steps;
+        const phase = u < 1 / 2 ? 2 * u * u : 1 - 2 * (1 - u) ** 2;
+        total += Math.max(0, Math.sin(from + phase * angle));
+      }
+      limit[i] *= total / steps;
+    }
+    let toConstraint = 0;
+    for (let i = count - 1; i >= 0; --i) {
+      const v2 = limit[i + 1];
+      if (!Number.isFinite(v2)) continue;
+      const side = Math.min(model.forward, Math.abs(k[i + 1]) * v2);
+      const budget = Math.sqrt((model.forward - side) * (model.forward + side));
+      // At a binding lateral limit W points normal to the line. Its backwards
+      // component builds only as fast as the bow can rotate away from that normal.
+      const phase = Math.min(Math.PI / 2, ((model.yawStep / deg) * toConstraint ** 2) / 2);
+      const brake = Math.min(budget, Math.max(model.reverse, model.forward * Math.sin(phase)));
+      const drag = (1 - f[i]) * Math.sqrt(v2);
+      const bound = v2 + 2 * spacing * (brake + drag);
+      if (limit[i] < bound) toConstraint = 0;
+      else toConstraint += (2 * spacing) / (Math.sqrt(v2) + Math.sqrt(bound));
+      limit[i] = Math.min(limit[i], bound);
+    }
+    return { length, at, count, spacing, k, f, limit, room: new Array(count + 1) };
+  }
+
+  function sample(profile, values, s) {
+    const u = profile.spacing ? clamp(s / profile.spacing, 0, profile.count) : 0;
+    const i = Math.floor(u),
+      j = Math.min(i + 1, profile.count),
+      t = u - i;
+    if (t === 0 || values[i] === values[j]) return values[i];
+    if (!Number.isFinite(values[i]) || !Number.isFinite(values[j])) return Infinity;
+    return values[i] + (values[j] - values[i]) * t;
+  }
+
+  // Measure only the tracking tube within one radius on either side. Geometry is
+  // cached per route/profile revision; material names and stroke widths never enter.
+  function roomAt(profile, s, m, safeChord) {
+    const i = profile.spacing ? clamp(Math.round(s / profile.spacing), 0, profile.count) : 0;
+    if (profile.room[i]) return profile.room[i];
+    const p = profile.at(i * profile.spacing),
+      h = m.halfWidth;
+    const margins = [h, h];
+    if (safeChord(p, p))
+      for (const [j, sign] of [-1, 1].entries()) {
+        const reaches = (d) => safeChord(p, { x: p.x - sign * p.tz * d, z: p.z + sign * p.tx * d });
+        if (reaches(h)) continue;
+        let low = 0,
+          high = h;
+        // At a one-tick resolution the smallest nonzero impulse is also a displacement.
+        const resolution = Math.min(...[m.forward, m.reverse, m.bare].filter((v) => v > 0));
+        while (high - low > resolution) {
+          const mid = (low + high) / 2;
+          if (reaches(mid)) low = mid;
+          else high = mid;
+        }
+        margins[j] = low;
+      }
+    return (profile.room[i] = { radius: (margins[0] + margins[1]) / 2, offset: (margins[1] - margins[0]) / 2 });
+  }
+  // A forward reachable reference. Free drift is propagated separately: each
+  // candidate only has to explain the displacement left over after damping.
+  function reference(profile, state, foot, m, retention, n, safeChord) {
+    const frames = [];
+    let s = foot.s,
+      v = Math.max(0, state.vx * foot.tx + state.vz * foot.tz);
+    let px = state.x,
+      pz = state.z,
+      vx = state.vx,
+      vz = state.vz,
+      sweep = 0,
+      p = foot;
+    for (let i = 0; i < n; ++i) {
+      const f = i ? sample(profile, profile.f, s) : retention;
+      if (i) {
+        v *= f;
+        vx *= f;
+        vz *= f;
+      }
+      const side = Math.min(
+        m.forward,
+        (s >= profile.length ? 0 : Math.abs(sample(profile, profile.k, s))) * v * v
+      );
+      const full = v + Math.sqrt((m.forward - side) * (m.forward + side));
+      v = s + full > profile.length ? full : Math.min(full, Math.sqrt(sample(profile, profile.limit, s + full)));
+      s += v;
+      p = profile.at(Math.min(s, profile.length));
+      const beyond = Math.max(0, s - profile.length); // The finish plane does not specify a stop.
+      px += vx;
+      pz += vz;
+      const tailX = beyond * p.tx,
+        tailZ = beyond * p.tz;
+      let rx = p.x - px + tailX,
+        rz = p.z - pz + tailZ;
+      const maxRate = m.yawStep / (1 - f);
+      const rate = beyond ? 0 : clamp(v * p.curvature * deg, -maxRate, maxRate);
+      sweep += Math.abs(rate / deg);
+      const tube = roomAt(profile, s, m, safeChord);
+      const room = tube.radius - Math.abs(tube.offset);
+      rx -= p.tz * tube.offset;
+      rz += p.tx * tube.offset;
+      const normalWeight = (m.halfWidth ** 2 + m.forward ** 2) / (room ** 2 + m.forward ** 2);
+      frames.push({
+        tx: p.tx,
+        tz: p.tz,
+        f,
+        v,
+        rate,
+        rx,
+        rz,
+        desiredT: v - vx * p.tx - vz * p.tz,
+        desiredN: vx * p.tz - vz * p.tx,
+        normalWeight,
+      });
+      if (s >= profile.length) break;
+    }
+    const turn = Math.sin(Math.min(Math.PI / 2, sweep));
+    for (const r of frames) {
+      const freeCross = r.rz * r.tx - r.rx * r.tz;
+      // Normal error is measured in hull radii. Allow timing slack in the
+      // tangent direction in proportion to the predicted lateral excursion.
+      const excursion = Math.hypot(freeCross, ((r.v * frames.length) / 2) * turn);
+      r.weight = m.halfWidth ** 2 / (m.halfWidth ** 2 + excursion ** 2);
+    }
+    return { frames, p };
+  }
+
+  // A 2-variable box-constrained least-squares minimum is either the
+  // interior stationary point or a minimum on one of the four box edges.
+  function fitBox(h11, h12, h22, b1, b2, lo, hi, out) {
+    if (!h11 || !h22) {
+      out[0] = h11 ? clamp(b1 / h11, lo, hi) : 0;
+      out[1] = h22 ? clamp(b2 / h22, lo, hi) : 0;
+      return;
+    }
+    const det = h11 * h22 - h12 * h12;
+    if (det > Number.EPSILON * h11 * h22) {
+      const a = (b1 * h22 - b2 * h12) / det,
+        b = (b2 * h11 - b1 * h12) / det;
+      if (lo <= a && a <= hi && lo <= b && b <= hi) {
+        out[0] = a;
+        out[1] = b;
+        return;
+      }
+    }
+    let best = Infinity;
+    function edge(a, b) {
+      const cost = a * (h11 * a - 2 * b1) + b * (h22 * b - 2 * b2 + 2 * h12 * a);
+      if (cost < best) {
+        best = cost;
+        out[0] = a;
+        out[1] = b;
+      }
+    }
+    for (const bound of [lo, hi]) {
+      edge(bound, h22 ? clamp((b2 - h12 * bound) / h22, lo, hi) : 0);
+      edge(h11 ? clamp((b1 - h12 * bound) / h11, lo, hi) : 0, bound);
+    }
+  }
+
+  function decide(profile, state, foot, m, retention, safeChord, capture = false, firstStep = null) {
+    // Time to slew through a half turn under a bang and equal counter-bang.
+    // Thrust has three phases: real input, early hold, late hold. A short route may end before all three.
+    const horizon = Math.ceil(2 * Math.sqrt((Math.PI * deg) / m.yawStep));
+    const { frames, p } = reference(profile, state, foot, m, retention, horizon, safeChord);
+    const n = frames.length,
+      split = Math.ceil(n / 2);
+    const supported = safeChord(state, state);
+    const safety = new Map(),
+      byKey = capture ? new Map() : null;
+    const vx = new Float64Array(3),
+      vz = new Float64Array(3),
+      x = new Float64Array(3),
+      z = new Float64Array(3);
+    const norm = new Float64Array(3),
+      tang = new Float64Array(3),
+      b = new Float64Array(3);
+    const vt = new Float64Array(3),
+      vn = new Float64Array(3);
+    const fit = new Float64Array(2);
+    let best;
+    // Enumerate every integer duration, starting with neutral. For the same
+    // yaw history, positions are affine in the three thrust amplitudes, so no
+    // combinations of future key strings or arbitrary cost multipliers are needed.
+    for (let index = 0; index <= 2 * n; ++index) {
+      const bank = (index % 2 ? -1 : 1) * Math.ceil(index / 2),
+        count = Math.abs(bank);
+      let yaw = state.yaw,
+        omega = state.omega,
+        turn,
+        nextYaw,
+        nextOmega,
+        hx0,
+        hz0,
+        targetYaw,
+        lastYaw;
+      let h00 = 0,
+        h01 = 0,
+        h02 = 0,
+        h11 = 0,
+        h12 = 0,
+        h22 = 0,
+        constant = 0;
+      vx.fill(0);
+      vz.fill(0);
+      x.fill(0);
+      z.fill(0);
+      b.fill(0);
+      const bankEnd = Math.min(count, n - 1);
+      for (let i = 0; i < n; ++i) {
+        const r = frames[i];
+        if (i) omega *= r.f;
+        const rateError = (r.rate - omega) / m.yawStep;
+        const steer =
+          i < count
+            ? Math.sign(bank)
+            : Math.sign(rateError) * Math.min(1, Math.floor(Math.abs(rateError) + 1 / 2));
+        omega += steer * m.yawStep;
+        yaw += omega;
+        const hx = -Math.sin(yaw / deg),
+          hz = Math.cos(yaw / deg);
+        if (!i) {
+          turn = steer;
+          nextOmega = omega;
+          nextYaw = yaw;
+          hx0 = hx;
+          hz0 = hz;
+        }
+        if (i === bankEnd) targetYaw = yaw;
+        lastYaw = yaw;
+        const active = !i ? 0 : i < split ? 1 : 2;
+        // Penalize the one-tick velocity error as well as position: a stopped boat beside a returning curve is not tracking it.
+        const rt = r.rx * r.tx + r.rz * r.tz,
+          rn = (r.rz * r.tx - r.rx * r.tz) * Math.sqrt(r.normalWeight);
+        for (let j = 0; j < 3; ++j) {
+          vx[j] = vx[j] * r.f + (j === active ? hx : 0);
+          vz[j] = vz[j] * r.f + (j === active ? hz : 0);
+          x[j] += vx[j];
+          z[j] += vz[j];
+          norm[j] = (z[j] * r.tx - x[j] * r.tz) * Math.sqrt(r.normalWeight);
+          tang[j] = x[j] * r.tx + z[j] * r.tz;
+          vt[j] = vx[j] * r.tx + vz[j] * r.tz;
+          vn[j] = vz[j] * r.tx - vx[j] * r.tz;
+          b[j] += norm[j] * rn + r.weight * tang[j] * rt + (vn[j] * r.desiredN + r.weight * vt[j] * r.desiredT);
+        }
+        const w = r.weight;
+        h00 += norm[0] ** 2 + w * tang[0] ** 2;
+        h11 += norm[1] ** 2 + w * tang[1] ** 2;
+        h22 += norm[2] ** 2 + w * tang[2] ** 2;
+        h01 += norm[0] * norm[1] + w * tang[0] * tang[1];
+        h02 += norm[0] * norm[2] + w * tang[0] * tang[2];
+        h12 += norm[1] * norm[2] + w * tang[1] * tang[2];
+        constant += rn * rn + w * rt * rt;
+        h00 += vn[0] ** 2 + w * vt[0] ** 2;
+        h11 += vn[1] ** 2 + w * vt[1] ** 2;
+        h22 += vn[2] ** 2 + w * vt[2] ** 2;
+        h01 += vn[0] * vn[1] + w * vt[0] * vt[1];
+        h02 += vn[0] * vn[2] + w * vt[0] * vt[2];
+        h12 += vn[1] * vn[2] + w * vt[1] * vt[2];
+        constant += r.desiredN * r.desiredN + w * r.desiredT * r.desiredT;
+        // The last optimised tick is not the end of steering inertia. In the undamped
+        // actuator model, arresting a relative yaw rate takes omega^2/(2*alpha)
+        // degrees; convert that remaining turn to hull-edge travel before squaring.
+        if (i === n - 1) {
+          const residual = omega - r.rate;
+          const spinArc = m.halfWidth * residual ** 2 / (2 * m.yawStep * deg);
+          constant += spinArc ** 2;
+        }
+      }
+      const impulses = [turn ? m.bare : 0, m.forward, -m.reverse];
+      for (let key = 0; key < impulses.length; ++key) {
+        const a0 = impulses[key],
+          b1 = b[1] - h01 * a0,
+          b2 = b[2] - h02 * a0;
+        fitBox(h11, h12, h22, b1, b2, -m.reverse, m.forward, fit);
+        const [a1, a2] = fit;
+        const cost = Math.max(
+          0,
+          constant +
+            a0 * (a0 * h00 - 2 * b[0]) +
+            a1 * (a1 * h11 - 2 * b1) +
+            a2 * (a2 * h22 - 2 * b2 + 2 * h12 * a1)
+        );
+        const keyId = (turn + 1) * impulses.length + key;
+        if (!safety.has(keyId)) {
+          // The adapter can provide the exact float32/LUT tick for the imminent
+          // hull sweep. Forecast arithmetic never substitutes for the executed tick.
+          const next = firstStep
+            ? firstStep({ w: key === 1, a: turn < 0, s: key === 2, d: turn > 0 })
+            : { x: state.x + state.vx + a0 * hx0, z: state.z + state.vz + a0 * hz0 };
+          safety.set(keyId, safeChord(supported ? state : next, next));
+        }
+        const safe = safety.get(keyId);
+        const w = key === 1,
+          reverse = key === 2;
+        if (byKey && (!byKey.has(keyId) || cost < byKey.get(keyId).cost))
+          byKey.set(keyId, {
+            w,
+            s: reverse,
+            turn,
+            parallel: a0 * (hx0 * foot.tx + hz0 * foot.tz),
+            cost,
+            safe,
+          });
+        if (!best || (safe !== best.safe ? safe : cost < best.cost))
+          best = { safe, cost, w, s: reverse, turn, a0, a1, a2, nextYaw, nextOmega, targetYaw, lastYaw, bank };
+      }
+    }
+    // Draw a hull-safe chord to a point on the *same* route, not a shortcut
+    // goal. Refinement stops at one hull radius, the profile's spatial resolution.
+    let preview = p;
+    if (!safeChord(state, p)) {
+      let low = foot.s,
+        high = p.s;
+      while (high - low > m.halfWidth) {
+        const middle = (low + high) / 2;
+        if (safeChord(state, profile.at(middle))) low = middle;
+        else high = middle;
+      }
+      preview = profile.at(low);
+    }
+    const keys = { w: best.w, a: best.turn < 0, s: best.s, d: best.turn > 0 };
+    const hx = -Math.sin(best.targetYaw / deg),
+      hz = Math.cos(best.targetYaw / deg);
+    const steeringSide = best.a1 * (foot.tx * hz - foot.tz * hx),
+      requestedParallel = best.a1 * (foot.tx * hx + foot.tz * hz);
+    const duty =
+      (Number(best.w) +
+        (split - 1) * clamp(best.a1 / m.forward, 0, 1) +
+        (n - split) * clamp(best.a2 / m.forward, 0, 1)) /
+      n;
+    const debug = {
+      targetYaw: best.targetYaw,
+      yawError: difference(best.targetYaw, state.yaw),
+      brakeError: difference(best.targetYaw, best.lastYaw),
+      referenceOmega: frames[0].rate,
+      steeringSide,
+      targetSide: steeringSide,
+      targetAlong: requestedParallel,
+      requestedParallel,
+      leadTicks: n,
+      lookahead: preview.s - foot.s,
+      targetS: preview.s,
+      duty,
+      useW: keys.w,
+    };
+    const visual = capture
+      ? {
+          evaluations: [...byKey.values()],
+          chosen: best,
+          fx: hx * best.a1,
+          fz: hz * best.a1,
+          action: { turn: best.turn, nextYaw: best.nextYaw, omega: best.nextOmega },
+        }
+      : null;
+    return { keys, demand: duty, p: preview, debug, visual };
+  }
+  globalThis.IcerGuidance = Object.freeze({ build, decide });
+})();
+</script>
+  <!-- END INLINE: icer-guidance.js -->
   <script id="physics">
     (() => {
       'use strict';
       const F32 = Math.fround;
+      // BEGIN SHARED: vanilla boat constants (edit the root page)
       const FRICTION = Object.freeze({ ground: F32(0.6), ice: F32(0.98), packed: F32(0.98), blue: F32(0.989) });
       const SIN_SCALE = 10430.378350470453;
       const DEG_TO_RAD_F = F32(Math.PI / 180);
-      const HALF_WIDTH = 1.375 / 2;
+      const MODEL = Object.freeze({ halfWidth: 1.375 / 2, forward: F32(.04), reverse: F32(.005),
+        bare: F32(.005), yawStep: 1 });
+      // END SHARED: vanilla boat constants
+      const HALF_WIDTH = MODEL.halfWidth;
       const SIN = new Float32Array(65536);
       for (let i = 0; i < SIN.length; i++) SIN[i] = F32(Math.sin(i / SIN_SCALE));
       function mcSin(angle) { return SIN[Math.trunc(angle * SIN_SCALE) & 65535]; }
@@ -370,27 +775,29 @@
         return F32(sum / count);
       }
 
+      function retainedMotion(state, friction) {
+        return { vx: state.vx * friction, vz: state.vz * friction, omega: F32(F32(state.omega) * friction) };
+      }
+
       // One locally-controlled ON_LAND tick: status sample -> floatBoat -> controlBoat -> move.
       // x/z and velocity stay double precision; yaw and deltaRotation follow vanilla float fields.
       function step(state, keys, terrainAt) {
         const friction = frictionAt(state.x, state.z, terrainAt);
-        let vx = state.vx * friction;
-        let vz = state.vz * friction;
-        let omega = F32(F32(state.omega) * friction);
-        if (keys.a) omega = F32(omega - 1);
-        if (keys.d) omega = F32(omega + 1);
+        let { vx, vz, omega } = retainedMotion(state, friction);
+        if (keys.a) omega = F32(omega - MODEL.yawStep);
+        if (keys.d) omega = F32(omega + MODEL.yawStep);
         const yaw = F32(F32(state.yaw) + omega);
         let acceleration = F32(0);
-        if (keys.a !== keys.d && !keys.w && !keys.s) acceleration = F32(acceleration + F32(0.005));
-        if (keys.w) acceleration = F32(acceleration + F32(0.04));
-        if (keys.s) acceleration = F32(acceleration - F32(0.005));
+        if (keys.a !== keys.d && !keys.w && !keys.s) acceleration = F32(acceleration + MODEL.bare);
+        if (keys.w) acceleration = F32(acceleration + MODEL.forward);
+        if (keys.s) acceleration = F32(acceleration - MODEL.reverse);
         const angle = F32(yaw * DEG_TO_RAD_F);
         vx += mcSin(-angle) * acceleration;
         vz += mcCos(angle) * acceleration;
         return { x: state.x + vx, z: state.z + vz, vx, vz, yaw, omega, tick: state.tick + 1, friction };
       }
 
-      globalThis.IceBoatPhysics26_2 = Object.freeze({ step, frictionAt, FRICTION, HALF_WIDTH, mcSin, mcCos });
+      globalThis.IceBoatPhysics26_2 = Object.freeze({ step, retainedMotion, frictionAt, MODEL, FRICTION, HALF_WIDTH, mcSin, mcCos });
     })();
   </script>
   <script>
@@ -424,7 +831,8 @@
       let livePath = null;
       let routeSamples = [];
       let routeSegments = [];
-      let routeJoints = [];
+      let guidanceProfile = null;
+      let manualPreview = null;
       let routeLength = 0;
       let routeWidthCache = new Map();
       let nextRouteId = 1;
@@ -467,14 +875,13 @@
       const keyEvents = [];
       let sampledKeys = { ...EMPTY_KEYS };
       let autoProgress = 0;
-      let autoTargetProgress = 0;
-      let autoVisualTargetProgress = 0;
+
       let autoKeys = { ...EMPTY_KEYS };
-      let autoThrottlePhase = 1;
-      let autoLastDemand = 0;
-      let autoDebug = {};
+      let autoDecision = null;
+      let viewTargetHistory = null;
+
       const information = { enabled: false, layers: { direction: true, slip: false, velocity: false,
-        clearance: false, thrust: true, cumulative: true, search: false, rotation: false,
+        clearance: false, thrust: true, prediction: true, candidates: false, rotation: false,
         projection: false, curvature: false, chord: false, contacts: false, acceleration: false, coast: false } };
       let solverVisualization = null;
       let informationRevision = 0;
@@ -484,19 +891,17 @@
       let informationAnimationDt = 0;
       let informationAnimationTime = 0;
       let informationMoving = false;
-      const lastInformationSolvers = new Map();
       let lastInformationProjection = null;
-      let lastInformationTarget = null;
+
       let informationWidthSample = null;
       let informationDynamics = null;
       let informationCoastPrediction = null;
-      let informationChord = null;
+
       const informationContactTiles = new Map();
       let informationContactCounts = { blue: 0, packed: 0, ice: 0, ground: 0 };
       let informationContactRetention = 0;
       let autoMaxError = 0;
       let autoTicks = 0;
-      let autoTravelled = 0;
       let deepMode = false;
       let deepKeys = { ...EMPTY_KEYS };
       let deepProgress = 0;
@@ -554,50 +959,22 @@
         curveTileCache.set(key, 'ground');
         return 'ground';
       }
-      function geometricRouteHalfWidthAt(point) {
-        let geometricHalfWidth = 0;
-        for (const layer of curveLayers) {
-          if (point.x < layer.minX || point.x > layer.maxX || point.z < layer.minZ || point.z > layer.maxZ) continue;
-          const bx = Math.floor(point.x/layer.cellSize), bz = Math.floor(point.z/layer.cellSize);
-          for (const segment of layer.buckets.get(tileKey(bx, bz)) ?? []) {
-            const t = clamp(((point.x-segment.x)*segment.dx + (point.z-segment.z)*segment.dz)/segment.length2,0,1);
-            const dx = point.x-segment.x-segment.dx*t, dz = point.z-segment.z-segment.dz*t;
-            if (dx*dx+dz*dz <= layer.radius2) geometricHalfWidth = Math.max(geometricHalfWidth, Math.sqrt(layer.radius2));
-          }
-        }
-        return geometricHalfWidth;
-      }
-      function routeHalfWidthAt(point, cache = true) {
-        const key = Math.round(point.s*2);
-        if (cache && routeWidthCache.has(key)) return routeWidthCache.get(key);
-        const geometricHalfWidth = geometricRouteHalfWidthAt(point);
-        // Painted tiles and overlapping Bézier ice are both part of the real
-        // corridor. Probe the hull along the route normal instead of assuming
-        // that a missing Bézier ice stroke means a two-block-wide road.
+      function routeEdgeDistances(point) {
         const nx = -point.tz, nz = point.tx;
-        let margin = Infinity;
-        for (const sign of [-1, 1]) {
-          let clear = 0;
-          for (let distance = .25; distance <= 32; distance += .25) {
-            if (!hullOnIce(point.x+nx*sign*distance, point.z+nz*sign*distance)) break;
-            clear = distance;
-          }
-          margin = Math.min(margin, clear);
-        }
-        // A dry gap has no ice corridor to measure. Keep a hull-scale route
-        // corridor there so the controller continues driving toward the next
-        // ice patch instead of requesting exactly zero speed.
-        const dryGapWidth = !geometricHalfWidth && !hullOnIce(point.x,point.z)
-          ? 2*physics.HALF_WIDTH : 0;
-        const halfWidth = Math.max(geometricHalfWidth, physics.HALF_WIDTH+margin, dryGapWidth);
-        if (cache) routeWidthCache.set(key, halfWidth);
-        return halfWidth;
+        return [iceRayLength(point,-nx,-nz),iceRayLength(point,nx,nz)];
+      }
+      // The deep workbench also requests a single physical corridor half-width.
+      function routeHalfWidthAt(point) {
+        const key = Math.round(point.s*2);
+        if (!routeWidthCache.has(key)) routeWidthCache.set(key,Math.min(...routeEdgeDistances(point)));
+        return routeWidthCache.get(key);
       }
       function brushWidth() {
         const value = Math.round(Number($('width').value));
         return Number.isSafeInteger(value) && value > 0 ? value : 1;
       }
       function resetBoat() {
+        viewTargetHistory = manualPreview = null;
         resetInformationAnimation();
         solverVisualization = null;
         clearPathPreview();
@@ -610,9 +987,9 @@
         sequenceElapsedUnits = 0;
         subtickPhase = 0;
         lastKeys = EMPTY_KEYS;
-        autoProgress = routeProjection(boat.x, boat.z)?.s ?? 0;
-        autoTargetProgress = autoProgress;
-        autoVisualTargetProgress = autoProgress;
+        autoProgress = routeProjection(boat.x,boat.z,0)?.s ?? 0;
+        autoDecision = null;
+
         autoKeys = { ...EMPTY_KEYS };
         timelineCenterUnits = 0;
         invalidate();
@@ -644,54 +1021,52 @@
           + Math.hypot(points[2].x-points[1].x, points[2].z-points[1].z)
           + Math.hypot(points[3].x-points[2].x, points[3].z-points[2].z);
         const steps = clamp(Math.ceil(estimate * 8), 16, 4000);
-        for (let i = 0; i <= steps; i++) {
+        // A constant cubic is one point; Bernstein roundoff must not give it a nonzero length.
+        for (let i = 0; i <= (estimate ? steps : 0); i++) {
           const point = cubic(points, i / steps);
           const previous = routeSamples.at(-1);
           if (previous) {
             const length = Math.hypot(point.x-previous.x, point.z-previous.z);
-            if (length < 1e-8) continue;
-            routeLength += length;
+            const nextS = routeLength+length;
+            if (nextS === routeLength) continue; // only an unrepresentable arc increment is empty
+            routeLength = nextS;
           }
           routeSamples.push({ x: point.x, z: point.z, s: routeLength, index, t: i / steps });
         }
         routeSegments.push({ index, startSample, endSample: routeSamples.length - 1, startS,
           minX: Math.min(...points.map(point => point.x)), maxX: Math.max(...points.map(point => point.x)),
           minZ: Math.min(...points.map(point => point.z)), maxZ: Math.max(...points.map(point => point.z)) });
-        if (index > 0) {
-          const previous = routes[index-1].points;
-          const incoming = Math.hypot(previous[3].x-previous[2].x, previous[3].z-previous[2].z);
-          const outgoing = Math.hypot(points[1].x-points[0].x, points[1].z-points[0].z);
-          const span = 2*physics.HALF_WIDTH;
-          if (Math.min(incoming,outgoing) < span) routeJoints.push({ s: startS, span });
-        }
+
       }
 
       function rebuildRoute() {
-        informationRevision++;
-        solverVisualization = null;
+        viewTargetHistory = null;
+        invalidateGuidance();
         clearPathPreview();
         routeWidthCache.clear();
         if (inputMode === 'auto' || inputMode === 'deep') { if (playing) setPlaying(false); recording = false; inputMode = 'manual'; renderSequence(); }
         routeSamples = [];
         routeSegments = [];
-        routeJoints = [];
         routeLength = 0;
         for (let index = 0; index < routes.length; index++) sampleRouteSegment(index);
         autoProgress = routeProjection(boat.x, boat.z, autoProgress)?.s ?? 0;
-        autoTargetProgress = autoProgress;
-        autoVisualTargetProgress = autoProgress;
+
         updateButtons();
         invalidate();
       }
-      function rawRouteAt(distance) {
-        if (!routeSamples.length) return null;
-        const s = clamp(distance, 0, routeLength);
+      function sampleIndexAt(s) {
         let low = 0, high = routeSamples.length - 1;
         while (low < high) {
           const middle = (low + high) >> 1;
           if (routeSamples[middle].s < s) low = middle + 1;
           else high = middle;
         }
+        return low;
+      }
+      // Raw geometric point: never infer a different tangent/curvature from pen handles or ice strokes.
+      function routeAt(distance) {
+        if (!routeSamples.length) return null;
+        const s = clamp(distance, 0, routeLength), low = sampleIndexAt(s);
         const after = routeSamples[low];
         const before = routeSamples[Math.max(0, low - 1)];
         const fraction = after.s > before.s ? (s - before.s) / (after.s - before.s) : 1;
@@ -700,41 +1075,16 @@
         const points = routes[index].points;
         const point = cubic(points, t);
         const { first, second } = cubicDerivatives(points, t);
-        let magnitude = Math.hypot(first.x, first.z);
-        let dx = first.x, dz = first.z;
-        if (magnitude < 1e-7) {
-          dx = after.x-before.x; dz = after.z-before.z;
-          magnitude = Math.hypot(dx,dz) || 1;
+        let dx = first.x, dz = first.z, magnitude = Math.hypot(dx,dz);
+        let curvature = 0;
+        if (magnitude > 1e-12) curvature = (dx*second.z-dz*second.x) / magnitude**3;
+        else {
+          // A repeated endpoint has no first derivative; use the one-sided geometry.
+          const next = after === before ? routeSamples[low+1] ?? after : after;
+          dx = next.x-before.x; dz = next.z-before.z; magnitude = Math.hypot(dx,dz);
+          if (!magnitude) { dz = 1; magnitude = 1; }
         }
-        const curvature = magnitude > 1e-7 ? (first.x*second.z-first.z*second.x) / (magnitude*magnitude*magnitude) : 0;
-        return { x: point.x, z: point.z, tx: dx/magnitude, tz: dz/magnitude, curvature: Number.isFinite(curvature) ? curvature : 0, s };
-      }
-      function routeAt(distance) {
-        const point = rawRouteAt(distance);
-        if (!point) return null;
-        const joint = routeJoints.find(joint => Math.abs(point.s-joint.s) < joint.span);
-        if (!joint) return point;
-        // Tiny pen handles make point curvature singular at an otherwise
-        // connected Bézier joint. Measure direction over the hull's travel
-        // scale, so adjacent segments enter the same continuous estimate.
-        const span = joint.span;
-        const before = rawRouteAt(point.s-span);
-        const after = rawRouteAt(point.s+span);
-        const lx = point.x-before.x, lz = point.z-before.z;
-        const rx = after.x-point.x, rz = after.z-point.z;
-        const leftLength = Math.hypot(lx,lz), rightLength = Math.hypot(rx,rz);
-        const dx = after.x-before.x, dz = after.z-before.z;
-        const magnitude = Math.hypot(dx,dz);
-        if (leftLength < 1e-8 || rightLength < 1e-8 || magnitude < 1e-8) return point;
-        const turn = Math.atan2(lx*rz-lz*rx,lx*rx+lz*rz);
-        const curvature = turn / ((after.s-before.s)/2);
-        const offset = Math.abs(point.s-joint.s)/span;
-        const weight = 1-offset**4;
-        const tx = point.tx*(1-weight)+dx/magnitude*weight;
-        const tz = point.tz*(1-weight)+dz/magnitude*weight;
-        const tangentLength = Math.hypot(tx,tz);
-        return { x: point.x, z: point.z, tx: tx/tangentLength, tz: tz/tangentLength,
-          curvature: point.curvature*(1-weight)+curvature*weight, s: point.s };
+        return { x: point.x, z: point.z, tx: dx/magnitude, tz: dz/magnitude, curvature, s };
       }
       function routeSAt(index, t) {
         const segment = routeSegments[index];
@@ -824,6 +1174,51 @@
         }
         return { ...best, distance: Math.sqrt(best.distance2) };
       }
+      // Follow the connected nearest foot, not the globally nearest branch of a crossing.
+      // Walk out from the previous foot only as far as this move can carry it, stopping
+      // at the first local minimum on each side. Looking/drawing never advances progress.
+      function trackProjection(x, z, hint, travel) {
+        const origin = routeAt(hint);
+        if (!origin) return null;
+        if (travel === 0) return { ...origin, distance: Math.hypot(x-origin.x,z-origin.z) };
+        let bestS = origin.s, bestD2 = (x-origin.x)**2+(z-origin.z)**2;
+        let lowS = bestS, highS = bestS;
+        const middle = sampleIndexAt(origin.s);
+        for (const sign of [-1,1]) {
+          const bound = clamp(origin.s+sign*2*travel, 0, routeLength);
+          let a = origin;
+          for (let i = sign > 0 ? middle : middle-1; i >= 0 && i < routeSamples.length && a.s !== bound; i += sign) {
+            let b = routeSamples[i];
+            if (sign*(b.s-a.s) <= 0) continue;
+            if (sign*(b.s-bound) > 0) b = routeAt(bound);
+            const dx = b.x-a.x, dz = b.z-a.z, len2 = dx*dx+dz*dz;
+            const u = len2 ? clamp(((x-a.x)*dx+(z-a.z)*dz)/len2,0,1) : 0;
+            const d2 = (x-a.x-u*dx)**2+(z-a.z-u*dz)**2;
+            if (d2 < bestD2) {
+              bestS = u === 1 ? b.s : a.s+u*(b.s-a.s); bestD2 = d2;
+              lowS = Math.min(a.s,b.s); highS = Math.max(a.s,b.s);
+            }
+            if (u < 1) break;
+            a = b;
+          }
+        }
+        let foot = routeAt(bestS);
+        // Refine against the actual cubic inside the winning arc interval.
+        for (let i = 0; i < 3 && highS > lowS; i++) {
+          const ex = foot.x-x, ez = foot.z-z;
+          const slope = 1+foot.curvature*(-ex*foot.tz+ez*foot.tx);
+          if (slope <= 0) break;
+          const s = clamp(foot.s-(ex*foot.tx+ez*foot.tz)/slope,lowS,highS);
+          if (s === foot.s) break;
+          const next = routeAt(s);
+          if ((next.x-x)**2+(next.z-z)**2 >= ex*ex+ez*ez) break;
+          foot = next;
+        }
+        return { ...foot, distance: Math.hypot(x-foot.x,z-foot.z) };
+      }
+      function displayedProjection(state) {
+        return trackProjection(state.x,state.z,autoProgress,Math.hypot(state.x-boat.x,state.z-boat.z));
+      }
       function indexCurve(curve) {
         const p = curve.points;
         const radius = curve.width / 2;
@@ -864,11 +1259,10 @@
           minZ: minZ-radius, maxZ: maxZ+radius, radius2: radius*radius, cellSize, buckets };
       }
       function rebuildCurves() {
-        informationRevision++;
-        solverVisualization = null;
-        clearPathPreview();
+        invalidateGuidance();
         curveLayers = curves.map(indexCurve);
         curveTileCache = new Map();
+        recheckLiveTerrain();
         routeWidthCache.clear();
         boat.friction = physics.frictionAt(boat.x, boat.z, terrainAt);
         invalidate();
@@ -901,9 +1295,7 @@
         penCurve = null;
         penRoute = tool === 'route' ? resumeRoutePen() : null;
         autoProgress = 0;
-        autoTargetProgress = 0;
-        autoVisualTargetProgress = 0;
-        autoLastDemand = 0;
+
         trace = [{ x: boat.x, z: boat.z }];
         rebuildCurves();
         rebuildRoute();
@@ -940,7 +1332,7 @@
         $('record-toggle').textContent = recording ? '录制中' : '开始录制';
         $('record-toggle').setAttribute('aria-pressed', String(recording));
         $('follow').setAttribute('aria-pressed', String(follow));
-        $('auto-run').disabled = routeLength < .1;
+        $('auto-run').disabled = !(routeLength > 0);
         $('route-calculate').textContent = '自动+路径';
         $('route-calculate').title = livePath ? '点击停止自动路径' : '边开船边按船速向前生成居中路径';
         $('route-calculate').classList.toggle('active', !!livePath);
@@ -1109,18 +1501,32 @@
         }
         return true;
       }
-      function chordOnIce(start,end) {
-        const steps = Math.max(1, Math.ceil(Math.hypot(end.x-start.x,end.z-start.z)/.5));
-        for (let step = 0; step <= steps; step++) {
-          const fraction = step/steps;
-          if (!hullOnIce(start.x+(end.x-start.x)*fraction,
-            start.z+(end.z-start.z)*fraction)) return false;
+      // Fraction of a segment before the first positive-area overlap with a dry block.
+      // Clip to each hull-expanded X slab, then check only Z rows touched in that interval.
+      function iceSweep(start, end, h, measure = false) {
+        if (!finite(start.x) || !finite(start.z) || !finite(end.x) || !finite(end.z)) return 0;
+        const dx = end.x-start.x, dz = end.z-start.z, zAt = t => t === 1 ? end.z : start.z+t*dz;
+        let hit = 1;
+        const lastX = Math.ceil(Math.max(start.x,end.x)+h);
+        for (let x = Math.floor(Math.min(start.x,end.x)-h); x < lastX; x++) {
+          let from = 0, to = hit;
+          if (dx !== 0) {
+            const a = (x-h-start.x)/dx, b = (x+1+h-start.x)/dx;
+            from = Math.max(0,Math.min(a,b)); to = Math.min(to,Math.max(a,b));
+            if (from >= to) continue;
+          }
+          const za = zAt(from), zb = zAt(to), lastZ = Math.ceil(Math.max(za,zb)+h);
+          for (let z = Math.floor(Math.min(za,zb)-h); z < lastZ; z++) {
+            if (MATERIALS.has(terrainAt(x,z))) continue;
+            if (!measure) return 0;
+            const entry = dz > 0 ? (z-h-start.z)/dz : dz < 0 ? (z+1+h-start.z)/dz : 0;
+            hit = Math.min(hit,Math.max(from,entry));
+            if (!hit) return 0;
+          }
         }
-        return true;
+        return hit;
       }
-      function iceBlockAt(x, z) {
-        return MATERIALS.has(terrainAt(Math.floor(x), Math.floor(z)));
-      }
+      function chordOnIce(start,end) { return iceSweep(start,end,physics.MODEL.halfWidth) === 1; }
       function createTrainingSampler() {
         // Lazy 32x32 numeric tiles keep hot ray steps in typed arrays. The
         // block source is identical to preview physics, including painted
@@ -1185,91 +1591,183 @@
         }
         return Math.min(t, maxDist);
       }
-      function recenterOnIce(origin, dir) {
-        const nx = -dir.z, nz = dir.x;
-        const left = iceRayLength(origin, nx, nz);
-        const right = iceRayLength(origin, -nx, -nz);
-        if (left+right < 1.5) return null;
-        const shift = (left-right)/2;
-        const point = { x: origin.x+nx*shift, z: origin.z+nz*shift };
-        if (!iceBlockAt(point.x, point.z)) return null;
-        return point;
+      const offsetPoint = (p,axis,d) => ({ x: p.x+axis.x*d, z: p.z+axis.z*d });
+      const normalTo = axis => ({ x: -axis.z, z: axis.x });
+      const unitXZ = (x,z) => { const n = Math.hypot(x,z); return n ? { x: x/n, z: z/n } : null; };
+      const pointCell = p => tileKey(Math.floor(p.x),Math.floor(p.z));
+      const midXZ = (a,b) => ({ x: (a.x+b.x)/2, z: (a.z+b.z)/2 });
+      const livePrecision = Math.min(physics.MODEL.bare,physics.MODEL.reverse,physics.MODEL.forward);
+      // Reach under W over a rest-to-rest half-turn; keep the resulting free-coast distance as
+      // refill reserve. Both are in blocks, from measured speed and the local contact retention.
+      function liveMotion(origin,speed = Math.hypot(boat.vx,boat.vz)) {
+        const m = physics.MODEL, f = contactRetention(origin.x,origin.z);
+        let v = speed, travel = 0;
+        const next = f*v+m.forward, ticks = Math.ceil(2*Math.sqrt(180/m.yawStep));
+        for (let i=0; i<ticks; i++) { v = f*v+m.forward; travel += v; }
+        return { next, look: Math.max(2*m.halfWidth,travel), reserve: v*f/(1-f) };
       }
-      function rotateDir(dir, angle) {
-        const c = Math.cos(angle), s = Math.sin(angle);
-        return { x: dir.x*c-dir.z*s, z: dir.x*s+dir.z*c };
-      }
-      const LIVE_STEP = 6;
-      // ponytail: ignore a half-block of wall quantization so the heading doesn't hunt. Raise the .5 if diagonals still ripple.
-      function nextCenterStep(pos, dir) {
-        for (const scale of [1, .5, .25]) {
-          const step = LIVE_STEP*scale;
-          const probe = { x: pos.x+dir.x*step, z: pos.z+dir.z*step };
-          const seen = recenterOnIce(probe, dir);
-          if (!seen || !chordOnIce(pos, seen)) continue;
-          const vx = seen.x-pos.x, vz = seen.z-pos.z;
-          if (vx*dir.x+vz*dir.z <= .2) continue;
-          let angle = Math.atan2(dir.x*vz-dir.z*vx, dir.x*vx+dir.z*vz);
-          const noise = Math.atan2(.5, step);
-          if (Math.abs(angle) < noise) angle = 0;
-          else angle -= Math.sign(angle)*noise;
-          const nextDir = rotateDir(dir, clamp(angle, -.35, .35));
-          const stepped = { x: pos.x+nextDir.x*step, z: pos.z+nextDir.z*step };
-          const next = recenterOnIce(stepped, nextDir);
-          if (!next || !chordOnIce(pos, next)) continue;
-          if ((next.x-pos.x)*nextDir.x+(next.z-pos.z)*nextDir.z <= .2) continue;
-          return { pos: next, dir: nextDir };
+      function hullReach(p,axis,limit) {
+        const h = physics.MODEL.halfWidth;
+        // Bracket from the hull outwards: an enormous imported speed cannot probe past a gap.
+        for (let d = Math.min(2*h,limit); ; d = Math.min(limit,2*d)) {
+          const t = iceSweep(p,offsetPoint(p,axis,d),h,true);
+          if (t < 1 || d === limit) return t*d;
         }
-        return null;
+      }
+      function banksAt(p,across,limit) {
+        const lo = -hullReach(p,{ x: -across.x, z: -across.z },limit), hi = hullReach(p,across,limit);
+        return { lo, hi, room: Math.min(-lo,hi) };
+      }
+      function recenterOnIce(origin,dir,limit = liveMotion(origin).look) {
+        if (!hullOnIce(origin.x,origin.z)) return null;
+        const across = normalTo(dir), { lo, hi } = banksAt(origin,across,limit);
+        const p = offsetPoint(origin,across,(lo+hi)/2);
+        return chordOnIce(origin,p) ? p : null;
+      }
+      // An ice seed represents one connected interval for the whole hull, not the width of a
+      // painted stroke. On a blocked face enumerate occupancy changes at translated block edges.
+      function faceExit(pos,axis,across,depth,low,high,look,through = 0) {
+        const origin = offsetPoint(pos,axis,depth), bands = [];
+        let best = null;
+        function visit(u) {
+          let band = bands.find(b => b.lo <= u && u <= b.hi);
+          if (band?.joined) return;
+          const seed = offsetPoint(origin,across,u);
+          if (!hullOnIce(seed.x,seed.z)) return;
+          if (!band) {
+            const banks = banksAt(seed,across,look);
+            band = { lo: u+banks.lo, hi: u+banks.hi };
+            bands.push(band);
+          }
+          const center = clamp((band.lo+band.hi)/2,low,high);
+          function offer(at) {
+            const p = offsetPoint(origin,across,at);
+            if (!chordOnIce(pos,p) || (through && depth+hullReach(p,axis,look) <= through)) return false;
+            const error = Math.abs(at-center), room = Math.min(at-band.lo,band.hi-at);
+            if (!best || error < best.error || (error === best.error && (Math.abs(at) < best.offset ||
+                (Math.abs(at) === best.offset && room > best.room)))) best = { pos: p, error, room, offset: Math.abs(at) };
+            return true;
+          }
+          band.joined = offer(center);
+          if (!band.joined) offer(u);
+        }
+        visit(0);
+        if (best && bands[0].joined) return best;
+        const cuts = [low,high], h = physics.MODEL.halfWidth;
+        for (const key of ['x','z']) if (across[key]) for (const edge of [-h,h]) {
+          const base = origin[key]+edge, a = base+low*across[key], b = base+high*across[key];
+          for (let k=Math.ceil(Math.min(a,b)); k<=Math.max(a,b); k++) {
+            const u = (k-base)/across[key];
+            if (u > low && u < high) cuts.push(u);
+          }
+        }
+        cuts.sort((a,b) => a-b);
+        for (let i=1; i<cuts.length; i++) if (cuts[i] !== cuts[i-1]) visit((cuts[i-1]+cuts[i])/2);
+        return best;
+      }
+      function nextCenterStep(pos,dir,motion = liveMotion(pos)) {
+        const side = normalTo(dir), banks = banksAt(pos,side,motion.look);
+        const radius = physics.MODEL.halfWidth*(Math.abs(side.x)+Math.abs(side.z));
+        const ahead = hullReach(pos,dir,motion.look), width = 2*(banks.room+radius);
+        // One projected grid cell is the coarsest useful terminal resolution; a tight corridor
+        // resolves down to its measured room or one tick of movement, whichever is larger.
+        const pitch = 1/Math.max(Math.abs(dir.x),Math.abs(dir.z));
+        const fine = Math.min(pitch,Math.max(livePrecision,banks.room,motion.next));
+        const stride = Math.min(motion.look,Math.max(ahead,-banks.lo,banks.hi),Math.max(width,motion.next,pitch));
+        for (let d = stride; d >= fine; d /= 2) {
+          let exit = faceExit(pos,dir,side,d,-d,d,motion.look);
+          if (!exit) {
+            // A lateral exit must actually lead out of the lane, not just cross it at a dead end.
+            for (const sign of [1,-1]) {
+              const axis = { x: sign*side.x, z: sign*side.z };
+              const q = faceExit(pos,axis,dir,d,0,d,motion.look,width/2);
+              if (q && (!exit || q.room > exit.room)) exit = q;
+            }
+          }
+          if (exit) return { pos: exit.pos, dir: unitXZ(exit.pos.x-pos.x,exit.pos.z-pos.z) };
+        }
+        // Include the last supported hull centre, rather than stopping one whole stride early.
+        const end = offsetPoint(pos,dir,ahead);
+        return ahead > 0 && (end.x !== pos.x || end.z !== pos.z) && chordOnIce(pos,end)
+          ? { pos: end, dir, terminal: true } : null;
       }
       function cubicOnIce(points) {
-        const estimate=points.slice(1).reduce((length,point,index) =>
-          length+Math.hypot(point.x-points[index].x,point.z-points[index].z),0);
-        const steps=Math.max(1,Math.ceil(estimate/.25));
-        for (let i=0; i<=steps; i++) {
-          const point=cubic(points,i/steps);
-          if (!hullOnIce(point.x,point.z)) return false;
+        const h = physics.MODEL.halfWidth, stack = [points];
+        while (stack.length) {
+          const [a,b,c,d] = stack.pop(), dx = d.x-a.x, dz = d.z-a.z, len2 = dx*dx+dz*dz;
+          const deviation = p => {
+            const t = len2 ? clamp(((p.x-a.x)*dx+(p.z-a.z)*dz)/len2,0,1) : 0;
+            return Math.hypot(p.x-(a.x+t*dx),p.z-(a.z+t*dz));
+          };
+          // The chord plus this deviation contains all four controls and is convex; adding the
+          // physical footprint certifies ALL t, including a dry corner between sample points.
+          const pad = Math.max(deviation(b),deviation(c));
+          if (iceSweep(a,d,h+pad) === 1) continue;
+          if (pad <= livePrecision) return false; // unresolved within one minimal impulse: never accept it
+          const ab = midXZ(a,b), bc = midXZ(b,c), cd = midXZ(c,d);
+          const l = midXZ(ab,bc), r = midXZ(bc,cd), mid = midXZ(l,r);
+          if (!hullOnIce(mid.x,mid.z)) return false;
+          stack.push([mid,r,cd,d],[a,ab,l,mid]);
         }
         return true;
       }
-      function commitCenterSpan(a, b, dirA, dirB) {
-        const length = Math.hypot(b.x-a.x, b.z-a.z);
-        const handle = Math.min(length*.4, Math.max(length*.28, 2*physics.HALF_WIDTH));
-        let bezier = [a,
-          { x: a.x+dirA.x*handle, z: a.z+dirA.z*handle },
-          { x: b.x-dirB.x*handle, z: b.z-dirB.z*handle }, b];
-        if (!cubicOnIce(bezier)) bezier = [a,
-          { x: a.x+(b.x-a.x)/3, z: a.z+(b.z-a.z)/3 },
-          { x: a.x+2*(b.x-a.x)/3, z: a.z+2*(b.z-a.z)/3 }, b];
-        routes.push({ id: nextRouteId++, points: bezier });
-        sampleRouteSegment(routes.length-1);
-      }
-      function stepLivePath() {
-        const next = nextCenterStep(livePath.pos, livePath.dir);
-        if (!next) return false;
-        const pts = livePath.points;
-        for (let i = 0; i < pts.length-8; i++) {
-          if ((pts[i].x-next.pos.x)**2+(pts[i].z-next.pos.z)**2 < .64) return false;
+      function recheckLiveTerrain() {
+        if (!livePath) return;
+        if (inputMode !== 'auto') { clearPathPreview(); return; }
+        const cut = routes.findIndex(r => !cubicOnIce(r.points));
+        if (cut < 0 && hullOnIce(boat.x,boat.z)) {
+          // Published prefix is still valid. Re-scan the uncommitted tail on the new block grid.
+          livePath.next = null; livePath.done = false;
+          return;
         }
-        commitCenterSpan(livePath.pos, next.pos, livePath.dir, next.dir);
-        livePath.pos = next.pos;
-        livePath.dir = next.dir;
-        pts.push(next.pos);
-        return pts.length < 5000;
+        if (cut >= 0) routes.length = cut;
+        rebuildRoute(); // cancels auto, clears targets and never counts the edit as a finish
+        showToast('冰面已改变 · 自动路径已暂停，请重新生成');
       }
-      function liveLead() {
-        return Math.max(96, Math.hypot(boat.vx, boat.vz)*4*Math.sqrt(90));
+      function commitCenterSpan(a,b,dirA,dirB) {
+        const dx = b.x-a.x, dz = b.z-a.z, length = Math.hypot(dx,dz);
+        if (!length || !chordOnIce(a,b)) return false;
+        let points;
+        for (let handle = length/3; handle > livePrecision; handle /= 2) {
+          const fit = [a,offsetPoint(a,dirA,handle),offsetPoint(b,dirB,-handle),b];
+          if (cubicOnIce(fit)) { points = fit; break; }
+        }
+        // Repeated endpoint controls trace precisely the certified chord (including at a bank).
+        points ??= [a,a,b,b];
+        routes.push({ id: nextRouteId++, points });
+        sampleRouteSegment(routes.length-1);
+        return true;
       }
-      function extendLivePath(limit = 48) {
-        let steps = 0;
-        while (livePath && !livePath.done && routeLength-autoProgress < liveLead() && steps++ < limit) {
-          if (!stepLivePath()) livePath.done = true;
+      function stepLivePath(motion) {
+        const path = livePath, a = path.pos, next = path.next ?? nextCenterStep(a,path.dir,motion);
+        if (!next) return false;
+        const b = next.pos, cell = pointCell(b);
+        if (cell !== pointCell(a) && path.cells.has(cell)) return false;
+        const after = next.terminal ? null : nextCenterStep(b,next.dir,motion);
+        const tangent = after ? unitXZ(next.dir.x+after.dir.x,next.dir.z+after.dir.z) ?? next.dir : next.dir;
+        if (!commitCenterSpan(a,b,path.tangent,tangent)) return false;
+        path.cells.add(cell);
+        Object.assign(path,{ pos: b, dir: next.dir, tangent, next: after, done: !after });
+        return true;
+      }
+      function extendLivePath() {
+        const motion = liveMotion(boat), before = routeLength;
+        if (!livePath || livePath.done || before-autoProgress >= motion.look) return;
+        const refillTo = autoProgress+motion.look+motion.reserve;
+        while (!livePath.done && routeLength < refillTo) if (!stepLivePath(motion)) livePath.done = true;
+        if (routeLength !== before) {
+          // Append-only: rebind the old arc to the expanded route; the next frame retests its chord.
+          if (viewTargetHistory) {
+            viewTargetHistory.p = routeAt(viewTargetHistory.p.s);
+            viewTargetHistory.shown = routeAt(viewTargetHistory.shown.s);
+          }
+          invalidateGuidance();
         }
       }
       function startLivePath() {
         if (!hullOnIce(boat.x, boat.z)) throw Error('船体需要完全位于冰面上');
         const yaw = boat.yaw*Math.PI/180;
-        const dir = { x: -Math.sin(yaw), z: Math.cos(yaw) };
+        const dir = unitXZ(boat.vx,boat.vz) ?? { x: -Math.sin(yaw), z: Math.cos(yaw) };
         const pos = recenterOnIce({ x: boat.x, z: boat.z }, dir);
         if (!pos) throw Error('周围没有可通行冰面');
         if (playing) setPlaying(false);
@@ -1279,9 +1777,9 @@
         penRoute = tool === 'route' ? resumeRoutePen() : null;
         livePath = null;
         rebuildRoute();
-        livePath = { dir, pos, points: [pos], done: false };
+        livePath = { dir, pos, tangent: dir, next: null, cells: new Set([pointCell(pos)]), done: false };
         extendLivePath();
-        if (routeLength < 1) {
+        if (!routeLength) {
           livePath = null;
           routes = [];
           rebuildRoute();
@@ -1293,23 +1791,19 @@
         selectedSequenceIndex = -1;
         recording = true;
         inputMode = 'auto';
-        autoProgress = routeProjection(boat.x, boat.z, 0)?.s ?? 0;
-        autoTargetProgress = autoProgress;
-        autoVisualTargetProgress = autoProgress;
-        autoThrottlePhase = 1;
+        autoProgress = 0;
+
         autoMaxError = 0;
         autoTicks = 0;
-        autoTravelled = 0;
-        const decision = autoControl(boat);
-        autoKeys = decision.keys;
-        autoLastDemand = decision.demand;
-        autoDebug = decision.debug;
+        applyGuidance(trackProjection(boat.x,boat.z,autoProgress,0));
         renderSequence();
         setPlaying(true);
         showToast('按船速向前生成路径');
       }
+      // Public diagnostic fixture; never feed its map or answers to a driving tick.
       function demoCenterline() {
-        const savedTiles = tiles, savedCache = curveTileCache;
+        const savedTiles = tiles, savedCache = curveTileCache, savedLayers = curveLayers;
+        curveLayers = [];
         tiles = new Map();
         curveTileCache = new Map();
         try {
@@ -1319,16 +1813,18 @@
             for (let x = -3+shift; x <= 4+shift; x++) tiles.set(tileKey(x, z), 'blue');
           }
           let dir = { x: 0, z: 1 };
-          let pos = recenterOnIce({ x: .5, z: 2 }, dir);
+          const seed = { x: .5, z: 2 }, motion = liveMotion(seed,0);
+          let pos = recenterOnIce(seed,dir,motion.look);
           if (!pos || Math.abs(pos.x-1) > .05) throw Error('straight center');
           let turned = false;
           for (let i = 0; i < 10; i++) {
-            const next = nextCenterStep(pos, dir);
+            const next = nextCenterStep(pos,dir,motion);
             if (!next) throw Error('step '+i);
-            const nx = -next.dir.z, nz = next.dir.x;
-            const left = iceRayLength(next.pos, nx, nz);
-            const right = iceRayLength(next.pos, -nx, -nz);
-            if (Math.abs(left-right) > .15) throw Error('unequal '+left+' '+right);
+            // The candidate was centered on this scan face, before the heading changed.
+            // A centre ray along the new normal ignores the hull and measures a different slice.
+            if (!chordOnIce(pos,next.pos)) throw Error('unsupported hull sweep '+i);
+            const banks = banksAt(next.pos,normalTo(dir),motion.look);
+            if (Math.abs(banks.hi+banks.lo) > livePrecision) throw Error('unequal hull margins '+banks.hi+' '+(-banks.lo));
             if (next.pos.z < 46 && (Math.abs(next.pos.x-1) > .6 || Math.abs(next.dir.x) > .05)) throw Error('wiggle '+next.pos.x+' '+next.dir.x);
             if (next.dir.z < .7) throw Error('heading');
             if (next.pos.z > 30 && next.pos.x > pos.x+.2) turned = true;
@@ -1340,402 +1836,95 @@
         } finally {
           tiles = savedTiles;
           curveTileCache = savedCache;
+          curveLayers = savedLayers;
         }
       }
-      function shortcutRoom(projection) {
-        if (routeHalfWidthAt(projection) >= 4*physics.HALF_WIDTH) return 1;
-        const nx = -projection.tz, nz = projection.tx;
-        let margin = 4*physics.HALF_WIDTH;
-        for (const sign of [-1,1]) {
-          for (let distance = .25; distance <= 4*physics.HALF_WIDTH; distance += .25) {
-            if (!hullOnIce(projection.x+nx*sign*distance,projection.z+nz*sign*distance)) {
-              margin = Math.min(margin,distance-.25);
-              break;
-            }
+      function invalidateGuidance() {
+        guidanceProfile = manualPreview = autoDecision = solverVisualization = null;
+        informationRevision++;
+      }
+      function contactRetention(x,z) { return physics.frictionAt(x,z,terrainAt); }
+      function decideGuidance(state, foot, capture) {
+        const { MODEL } = physics;
+        guidanceProfile ??= IcerGuidance.build(routeLength,routeAt,MODEL,contactRetention);
+        const retention = contactRetention(state.x,state.z);
+        const pose = { x: state.x, z: state.z, yaw: state.yaw, ...physics.retainedMotion(state,retention) };
+        const { x,z,tx,tz,curvature,s,distance } = foot;
+        return IcerGuidance.decide(guidanceProfile,pose,{ x,z,tx,tz,curvature,s,distance },MODEL,retention,chordOnIce,capture,
+          keys => physics.step(state,keys,terrainAt));
+      }
+      function captureGuidance() {
+        return information.enabled && (information.layers.thrust || information.layers.prediction ||
+          information.layers.candidates || information.layers.rotation);
+      }
+      // The solver result remains immutable from the page's perspective. A held P is only a
+      // display choice; neither it nor the retreat log is fed back into decide/projection/finish.
+      function presentGuidance(state, foot, result) {
+        if (viewTargetHistory?.mode !== inputMode) {
+          viewTargetHistory = { mode: inputMode, p: null, shown: null, retreats: 0, lastRetreat: null };
+        }
+        const history = viewTargetHistory, old = history.p;
+        const frame = { state, foot, result, p: result.p, held: false, retreat: null };
+        if (old && old.s > result.p.s) {
+          if (chordOnIce(state,old)) {
+            frame.p = old;
+            frame.held = frame.chordSafe = true;
+          } else {
+            frame.chordSafe = chordOnIce(state,result.p);
+            frame.retreat = { tick: state.tick, fromS: old.s, toS: result.p.s,
+              reason: 'previous-chord-unsafe', newChordSafe: frame.chordSafe };
+            history.lastRetreat = frame.retreat;
+            history.retreats++;
           }
         }
-        return clamp((margin-2*physics.HALF_WIDTH)/(2*physics.HALF_WIDTH),0,1);
+        history.p = frame.p;
+        // Decisions can be inspected before the next RAF. Never expose an obsolete unsafe marker.
+        const shown = history.shown ?? routeAt(foot.s);
+        const canEase = inputMode === 'auto' && !frame.retreat && shown.s < frame.p.s && targetChordSafe(frame)
+          && (!old || old === frame.p || old === shown || chordOnIce(state,old)) && chordOnIce(state,shown);
+        setDisplayPoint(frame,canEase ? shown : frame.p);
+        return frame;
       }
-      function shortcutMargin(projection, sign, requested) {
-        if (!sign || !requested) return 0;
-        if (!hullOnIce(projection.x,projection.z)) return 0;
-        const nx = -projection.tz, nz = projection.tx;
-        const extent = Math.max(Math.abs(requested),routeHalfWidthAt(projection));
-        let margin = 0;
-        for (let distance = .25; distance <= extent+.25; distance += .25) {
-          if (!hullOnIce(projection.x+nx*sign*distance,
-            projection.z+nz*sign*distance)) break;
-          margin = distance;
-        }
-        return margin;
+      function applyGuidance(foot) {
+        const result = decideGuidance(boat,foot,captureGuidance());
+        autoDecision = presentGuidance(boat,foot,result);
+        autoKeys = result.keys;
+        solverVisualization = null;
       }
-      function routeLookahead(projection, state) {
-        if (!projection) return null;
-        const curvature = Math.abs(projection.curvature);
-        const alongSpeed = Math.max(0, state.vx*projection.tx + state.vz*projection.tz);
-        const halfWidth = routeHalfWidthAt(projection);
-        // A Bézier ice stroke supplies an intentional corridor width. For
-        // hand-painted tiles, use the yaw response distance; a broad painted
-        // patch alone must not push p across an entire bend.
-        const clearance = Math.max(0, halfWidth-physics.HALF_WIDTH);
-        const yawDistance = Math.max(alongSpeed*2*Math.sqrt(90), 2*physics.HALF_WIDTH);
-        const strokeWidth = geometricRouteHalfWidthAt(projection);
-        const strokeClearance = Math.max(0,strokeWidth-physics.HALF_WIDTH);
-        const widthFactor = clamp(strokeClearance/(2*physics.HALF_WIDTH),1,2);
-        // A turn that continues in one direction needs p beyond its apex.
-        // Opposing turns cancel in the signed sweep, so p stays near the
-        // first bend instead of skipping across the next one.
-        const forecastDistance = strokeWidth > 0
-          ? Math.max(yawDistance,4*strokeWidth)*widthFactor : yawDistance;
-        let signedSweep = 0;
-        let forecastPrevious = projection;
-        for (let sample = 1; sample <= 8; sample++) {
-          const next = routeAt(projection.s+forecastDistance*sample/8);
-          signedSweep += Math.atan2(forecastPrevious.tx*next.tz-forecastPrevious.tz*next.tx,
-            forecastPrevious.tx*next.tx+forecastPrevious.tz*next.tz);
-          forecastPrevious = next;
+      function guidanceFrame() {
+        if (!routeLength) return null;
+        if (inputMode === 'auto') {
+          if (!autoDecision) applyGuidance(displayedProjection(boat));
+          return autoDecision;
         }
-        const leadWidths = 2 + 2*clamp(Math.abs(signedSweep)/Math.PI,0,1);
-        const responseDistance = strokeWidth > 0
-          ? Math.max(yawDistance,leadWidths*strokeWidth)*widthFactor
-          : yawDistance;
-        let angularSweep = 0;
-        let previous = projection;
-        for (let sample = 1; sample <= 8; sample++) {
-          const next = routeAt(projection.s+responseDistance*sample/8);
-          angularSweep += Math.abs(Math.atan2(previous.tx*next.tz-previous.tz*next.tx,
-            previous.tx*next.tx+previous.tz*next.tz));
-          previous = next;
+        if (!manualPreview || manualPreview.state !== boat || viewTargetHistory?.mode !== inputMode) {
+          const foot = displayedProjection(boat);
+          manualPreview = presentGuidance(boat,foot,decideGuidance(boat,foot,false));
         }
-        const bend = Math.max(curvature*responseDistance,angularSweep);
-        const bendWeight = bend/(1+bend);
-        const nx = -projection.tz, nz = projection.tx;
-        const inside = Math.max(0, Math.sign(projection.curvature)*
-          ((state.x-projection.x)*nx+(state.z-projection.z)*nz));
-        // Painted ice only supplies a measured local width, so keep its
-        // response horizon tied to yaw time. Its turn weight grows sooner:
-        // the lateral thrust must start before the boat reaches the apex.
-        // Bézier ice has an explicit stroke width and retains its wider lead.
-        const requested = Math.min(routeLength-projection.s,
-          responseDistance*(strokeWidth > 0 ? bendWeight : Math.sqrt(bendWeight))
-            *(1+inside/(inside+clearance+1e-9)));
-        if (requested < 1e-8) return projection;
-        const safeTarget = distance => {
-          const target = routeAt(projection.s+distance);
-          return chordOnIce(state,target);
-        };
-        if (safeTarget(requested)) return routeAt(projection.s+requested);
-        let safe = 0, unsafe = requested;
-        for (let iteration = 0; iteration < 7; iteration++) {
-          const middle = (safe+unsafe)/2;
-          if (safeTarget(middle)) safe = middle;
-          else unsafe = middle;
-        }
-        return safe > 1e-8 ? routeAt(projection.s+safe) : projection;
+        return manualPreview;
       }
-      function cornerBrakeDemand(projection, state) {
-        const speed = Math.hypot(state.vx,state.vz);
-        if (speed < .05) return 0;
-        const retention = physics.frictionAt(state.x,state.z,terrainAt);
-        // Include the long passive braking distance on blue ice. This is a
-        // local-retention estimate; actual contact friction is sampled per tick.
-        const preview = Math.min(routeLength-projection.s,
-          Math.max(speed*speed/(2*.04),speed/Math.max(.01,1-retention))+speed*8);
-        const step = Math.max(.5,speed/2);
-        let required = 0;
-        for (let distance = 0; distance <= preview; distance += step) {
-          const at = projection.s+distance;
-          const bend = routeAt(at);
-          const halfWidth = routeHalfWidthAt(bend);
-          const clearance = Math.max(0,halfWidth-physics.HALF_WIDTH);
-          let curvature = Math.abs(bend.curvature);
-          if (curvature < 1e-6) continue;
-          let shortcutWeight = 0;
-          if (clearance > 0 && curvature*clearance > 1 &&
-              chordOnIce(routeAt(at-halfWidth),routeAt(at+halfWidth))) {
-            shortcutWeight = clamp(curvature*clearance-1,0,1);
-            curvature += (1/clearance-curvature)*shortcutWeight;
-          }
-          const yawDistance = Math.sqrt(.04/curvature)*2*Math.sqrt(90);
-          const before = routeAt(at-yawDistance).curvature;
-          const after = routeAt(at+yawDistance).curvature;
-          const change = Math.max(Math.abs(bend.curvature-before),Math.abs(after-bend.curvature));
-          const rapidity = change/(curvature+change)*(1-shortcutWeight);
-          const farAfter = routeAt(at+2*yawDistance).curvature;
-          const reversal = (Math.abs(before)+Math.abs(farAfter)-Math.abs(before+farAfter))
-            /(Math.abs(before)+Math.abs(farAfter)+1e-9);
-          const reversalCost = reversal*yawDistance/(yawDistance+2*halfWidth);
-          const hullClearance = Math.max(0,clearance/halfWidth);
-          const narrowRoom = clamp(clearance/(2*physics.HALF_WIDTH),.7,1);
-          const lateralAuthority = .04*.9*(.6+.4*hullClearance)*narrowRoom
-            /(1+.5*rapidity+.35*reversalCost);
-          // v²κ is the demand at this bend. Convert its excess over W's
-          // lateral authority into the longitudinal thrust needed now.
-          const excess = speed*speed*curvature-lateralAuthority;
-          if (excess <= 0) continue;
-          const coastDistance = (speed-Math.sqrt(lateralAuthority/curvature))
-            /Math.max(.01,1-retention);
-          // A distant bend does not justify lifting W yet. Reserve yaw time
-          // when it enters braking range, and avoid a zero-distance impulse.
-          if (distance > coastDistance+speed*8) continue;
-          const availableDistance = Math.max(2,speed*6,distance-speed*8);
-          required = Math.max(required,excess/(2*curvature*availableDistance));
-        }
-        // targetAlong = .04-.08*B = ice drag-required net deceleration.
-        // Subtract drag once; a clear straight still requests the full .04.
-        return required > 0 ? clamp((.04+required-speed*(1-retention))/.08,0,1) : 0;
+      // If no safe chord exists the solver may return the foot. Report that fact, not a fabricated safe P.
+      function targetChordSafe(frame) {
+        return frame ? (frame.chordSafe ??= chordOnIce(frame.state,frame.p)) : null;
+      }
+      function setDisplayPoint(frame,point) {
+        frame.displayP = viewTargetHistory.shown = point;
+        frame.displayChordSafe = point === frame.p ? targetChordSafe(frame) : true;
+        frame.chordSamples = null;
+      }
+      function advanceDisplayPoint(frame,dt) {
+        if (!frame || frame.displayP.s === frame.p.s) return false;
+        // Original frame-time easing, in arc length (never interpolate world coordinates across a bend).
+        const remainder = (frame.p.s-frame.displayP.s)*Math.exp(-16*dt);
+        const next = remainder < .005 ? frame.p : routeAt(frame.p.s-remainder);
+        setDisplayPoint(frame,next === frame.p || chordOnIce(frame.state,next) ? next : frame.p);
+        return frame.displayP.s < frame.p.s;
       }
       function yawDifference(a,b) { return ((a-b+540)%360+360)%360-180; }
-      function steeringAction(yaw, omega, targetYaw, referenceOmega, friction, narrowRoom) {
-        const dampedOmega = omega*friction;
-        const relativeOmega = dampedOmega-referenceOmega;
-        const yawError = yawDifference(targetYaw,yaw);
-        const stoppingAngle = relativeOmega*Math.abs(relativeOmega)/2*(1+.3*narrowRoom);
-        const brakeError = yawError-stoppingAngle;
-        // Bound correction by stopping capability, then quantize the desired
-        // angular velocity. Neutral ticks preserve spin without A/D chatter.
-        const correction = Math.sign(yawError)*Math.min(Math.abs(yawError)/(5+2*narrowRoom),
-          Math.sqrt(2*Math.abs(yawError)/(1+.3*narrowRoom)));
-        const omegaError = referenceOmega+correction-dampedOmega;
-        const turn = omegaError > .8 ? 1 : omegaError < -.8 ? -1 : 0;
-        return { turn, yawError, brakeError, dampedOmega };
-      }
-      function cumulativeTurnThrust(state, targetYaw, referenceOmega, friction,
-        narrowRoom, nx, nz, sideThrust, capture = false) {
-        const samples = capture ? [] : null;
-        const sign = Math.sign(sideThrust);
-        if (!sign) return { firstSide: 0, availableSide: 0, requiredSide: 0, ticks: 0, duty: 0, samples };
-        let yaw = state.yaw, omega = state.omega;
-        let firstSide = 0, availableSide = 0, ticks = 0;
-        // Integrate the same yaw and angular acceleration used by the real
-        // tick. Every intermediate heading contributes part of W's lateral
-        // impulse; do not wait for the final target heading to press W.
-        for (let tick = 0; tick < 28; tick++) {
-          const action = steeringAction(yaw,omega,targetYaw,referenceOmega,friction,narrowRoom);
-          omega = Math.fround(Math.fround(omega)*friction);
-          if (action.turn < 0) omega = Math.fround(omega-1);
-          else if (action.turn > 0) omega = Math.fround(omega+1);
-          yaw = Math.fround(Math.fround(yaw)+omega);
-          const angle = Math.fround(yaw*Math.fround(Math.PI/180));
-          const side = .04*sign*(physics.mcSin(-angle)*nx+physics.mcCos(angle)*nz);
-          if (tick === 0) firstSide = side;
-          availableSide += Math.max(0,side);
-          ticks++;
-          if (samples) samples.push({ tick: ticks, yaw, omega, side,
-            availableSide, requiredSide: Math.abs(sideThrust)*ticks });
-          if (tick >= 2 && Math.abs(yawDifference(targetYaw,yaw)) < 2) break;
-        }
-        const requiredSide = Math.abs(sideThrust)*ticks;
-        const duty = availableSide > 1e-8 && firstSide > 0
-          ? clamp(requiredSide/availableSide,0,1) : 0;
-        return { firstSide, availableSide, requiredSide, ticks, duty, samples };
-      }
-      function autoControl(state, inspect = false) {
-        const projection = routeProjection(state.x, state.z, autoProgress);
-        if (!projection) return { keys: { ...EMPTY_KEYS }, demand: 0 };
-        const candidate = routeLookahead(projection, state);
-        const targetProgress = Math.max(autoTargetProgress, projection.s, candidate.s);
-        if (!inspect) autoTargetProgress = targetProgress;
-        const p = routeAt(targetProgress);
-        const capture = information.enabled && ['thrust','cumulative','search','rotation'].some(key => information.layers[key]);
-        const evaluations = capture && information.layers.search ? [] : null;
-        const searchRanges = evaluations ? [] : null;
-        const tx = projection.tx, tz = projection.tz;
-        const nx = -tz, nz = tx;
-        const cutRoom = shortcutRoom(projection);
-        const errorX = state.x-projection.x, errorZ = state.z-projection.z;
-        const alongSpeed = state.vx*tx + state.vz*tz;
-        const sideSpeed = state.vx*nx + state.vz*nz;
-        // The forward point lies inside the current tangent. Use its normal
-        // displacement as a shortcut target, reserving room for the current
-        // lateral velocity to be stopped before the hull reaches the edge.
-        const requestedShortcut = ((p.x-projection.x)*nx + (p.z-projection.z)*nz)*.3*cutRoom;
-        const shortcutSign = Math.sign(requestedShortcut);
-        let iceMargin = shortcutMargin(projection,shortcutSign,requestedShortcut);
-        const marginHorizon = Math.min(p.s-projection.s,Math.max(0,alongSpeed)*2*Math.sqrt(90));
-        for (let sample = 1; sample <= 4 && marginHorizon > .25; sample++) {
-          const ahead = routeAt(projection.s+marginHorizon*sample/4);
-          const normalAgreement = nx*(-ahead.tz)+nz*ahead.tx;
-          if (normalAgreement <= 0) break;
-          iceMargin = Math.min(iceMargin,shortcutMargin(ahead,shortcutSign,requestedShortcut));
-        }
-        const inwardSpeed = Math.max(0,sideSpeed*shortcutSign);
-        const lateralStopDistance = inwardSpeed*inwardSpeed/(2*.04);
-        const usableMargin = Math.max(0,iceMargin-lateralStopDistance);
-        const shortcut = shortcutSign*Math.min(Math.abs(requestedShortcut),usableMargin);
-        const sideError = errorX*nx + errorZ*nz - shortcut;
-        const friction = physics.frictionAt(state.x, state.z, terrainAt);
-        const speed = Math.hypot(state.vx,state.vz);
-        // Preview the lateral impulse needed before the current world
-        // velocity reaches the next bend. This controls the W thrust angle
-        // directly; there is no target or maximum speed.
-        const toPointX = p.x-state.x, toPointZ = p.z-state.z;
-        const pointBearing = Math.atan2(tx*toPointZ-tz*toPointX,tx*toPointX+tz*toPointZ);
-        const narrowRoom = clamp((2.5-routeHalfWidthAt(projection)),0,1);
-        // Width shapes lateral/yaw feedback, not a speed ceiling on straights.
-        const brakeWeight = cornerBrakeDemand(projection,state);
-        const curvature = clamp(projection.curvature, -1, 1);
-        const curveSpeed = Math.max(0,alongSpeed);
-        // Very broad ice must not make cross-track recovery arbitrarily slow.
-        const feedbackWidth = geometricRouteHalfWidthAt(projection) > 0 ? 4 : 3;
-        const lateralHorizon = Math.sqrt(2*Math.min(feedbackWidth,routeHalfWidthAt(p))/.04)
-          + Math.abs(state.omega)*(1-cutRoom);
-        const sideDamping = 3+.5*(1-cutRoom);
-        const leadTicks = 2*Math.sqrt(90);
-        let steeringCurvature = curvature;
-        for (let sample = 1; sample <= 8; sample++) {
-          steeringCurvature += clamp(routeAt(projection.s + curveSpeed*leadTicks*sample/8).curvature, -1, 1);
-        }
-        steeringCurvature /= 9;
-        const previewDistance = p.s-projection.s;
-        const previewTurn = Math.atan2(tx*p.tz-tz*p.tx,tx*p.tx+tz*p.tz);
-        const previewCurvature = previewDistance > 1e-8 ? previewTurn/previewDistance : curvature;
-        const previewBlend = cutRoom*previewDistance/(previewDistance + curveSpeed*leadTicks + 1e-9);
-        steeringCurvature += (previewCurvature-steeringCurvature)*previewBlend;
-        // A single W press has one .04 thrust vector. On broad ice, scale
-        // the combined request so lateral correction does not erase forward
-        // acceleration; near a tight edge, preserve the lateral request.
-        const positionGain = 2 + (geometricRouteHalfWidthAt(projection) > 0 ? 0
-          : 2*clamp((routeHalfWidthAt(projection)-4)/4,0,1));
-        // Combine preview and feedback BEFORE saturation. Saturating current
-        // curvature first can flip the impulse at a sharp or opposing joint.
-        const requestedSide = curveSpeed*curveSpeed*steeringCurvature
-          - positionGain*sideError/(lateralHorizon*lateralHorizon) - sideDamping*sideSpeed/lateralHorizon;
-        const targetSide = clamp(requestedSide,-.04,.04);
-        const rearTurnWeight = brakeWeight*clamp((speed-.9)/1.1,0,1);
-        // Painted boundaries can narrow independently of the route tangent.
-        // Account for the distance already owed by outward drift before
-        // trading lateral thrust for along-path acceleration.
-        const outwardSpeed = Math.max(0,sideSpeed*Math.sign(sideError));
-        const edgeRisk = clamp((Math.abs(sideError)+outwardSpeed*lateralHorizon)
-          /Math.max(.25,routeHalfWidthAt(projection)-physics.HALF_WIDTH),0,1);
-        const targetAlong = .04*(1-2*brakeWeight);
-        const thrustScale = Math.min(1, .04/(Math.hypot(targetAlong,requestedSide) || .04));
-        const sidePriority = clamp(requestedSide,-.04,.04);
-        const sidePriorityWeight = Math.max(1-cutRoom,
-          geometricRouteHalfWidthAt(projection) > 0 ? 0 : edgeRisk);
-        const steeringSide = (sidePriority*sidePriorityWeight
-          +requestedSide*thrustScale*(1-sidePriorityWeight))*(1-.3*rearTurnWeight);
-        const requestedParallel = targetAlong*(sidePriorityWeight
-          +thrustScale*(1-sidePriorityWeight));
-        const tangentYaw = Math.atan2(-tx, tz) * 180 / Math.PI;
-        const forwardYaw = tangentYaw + Math.asin(clamp(steeringSide/.04, -1, 1))*180/Math.PI;
-        const terminalSpeed = .04*friction/(1-friction);
-        // A rotation has a real cost on ice: yaw is a double integrator and
-        // the boat continues moving while its bow is being turned around.
-        const turnCost = .04*.04/(Math.PI*Math.PI) * (1 + speed/(speed+terminalSpeed));
-        const yawCost = yaw => {
-          const fromBow = yawDifference(yaw,state.yaw)*Math.PI/180;
-          const pYaw = Math.atan2(-p.tx,p.tz)*180/Math.PI;
-          const guideYaw = tangentYaw + yawDifference(pYaw,tangentYaw)*cutRoom;
-          const fromPath = yawDifference(yaw,guideYaw)*Math.PI/180;
-          // A sharp previewed turn must be allowed to point the bow behind
-          // its velocity; W then brakes while building sideways motion.
-          const pathWeight = 3.5*(1-rearTurnWeight);
-          return turnCost*(fromBow*fromBow + pathWeight*fromPath*fromPath);
-        };
-        const sideThrust = steeringSide;
-        const parallelLimit = Math.sqrt(Math.max(0,.04*.04-sideThrust*sideThrust));
-        const withW = parallel => {
-          const magnitude = Math.hypot(parallel,sideThrust);
-          const yaw = magnitude > 1e-8 ? tangentYaw + Math.atan2(sideThrust,parallel)*180/Math.PI : forwardYaw;
-          const result = { parallel, yaw, cost: (parallel-requestedParallel)**2 + yawCost(yaw) };
-          if (evaluations) evaluations.push(result);
-          return result;
-        };
-        // The only continuous search is one dimension: the along-path part
-        // of W's thrust. No trajectory rollouts or curvature/angle switches.
-        let bestW = withW(0);
-        for (const edge of [-parallelLimit, parallelLimit]) {
-          const candidate = withW(edge);
-          if (candidate.cost < bestW.cost) bestW = candidate;
-        }
-        for (const [start,end] of [[-parallelLimit,0],[0,parallelLimit]]) {
-          if (end-start < 1e-8) continue;
-          let left = start, right = end;
-          if (searchRanges) searchRanges.push({ branch: start < 0 ? -1 : 1, iteration: 0, left, right });
-          let a = right-(right-left)*.61803398875;
-          let b = left+(right-left)*.61803398875;
-          let fa = withW(a), fb = withW(b);
-          for (let iteration = 0; iteration < 14; iteration++) {
-            if (fa.cost < fb.cost) {
-              right = b; b = a; fb = fa;
-              a = right-(right-left)*.61803398875; fa = withW(a);
-            } else {
-              left = a; a = b; fa = fb;
-              b = left+(right-left)*.61803398875; fb = withW(b);
-            }
-            if (searchRanges) searchRanges.push({ branch: start < 0 ? -1 : 1, iteration: iteration+1, left, right });
-          }
-          const candidate = fa.cost < fb.cost ? fa : fb;
-          if (candidate.cost < bestW.cost) bestW = candidate;
-        }
-        const coastCost = requestedParallel*requestedParallel + sideThrust*sideThrust + yawCost(forwardYaw);
-        const bowAngle = state.yaw*Math.PI/180;
-        const bowAlong = -Math.sin(bowAngle)*tx + Math.cos(bowAngle)*tz;
-        const bowSide = -Math.sin(bowAngle)*nx + Math.cos(bowAngle)*nz;
-        const reverseCost = (-.005*bowAlong-requestedParallel)**2
-          +(-.005*bowSide-sideThrust)**2+yawCost(forwardYaw);
-        const useW = bestW.cost < Math.min(coastCost,reverseCost);
-        // Changing throttle mode must not select a different heading target.
-        const targetYaw = bestW.yaw;
-        const referenceOmega = clamp((.5*curvature+.5*steeringCurvature)*alongSpeed*180/Math.PI,-5,5);
-        const steering = steeringAction(
-          state.yaw,state.omega,targetYaw,referenceOmega,friction,narrowRoom);
-        const { yawError, brakeError, dampedOmega } = steering;
-        const coastBrake = !useW && reverseCost < coastCost
-          && geometricRouteHalfWidthAt(projection) > 0
-          && speed < 1.5 && edgeRisk < .5
-          && Math.abs(yawError) < 8 && Math.abs(state.omega) < 3;
-        // Suppress weak S here, but keep counter-steering active. A bare
-        // A/D turn still supplies vanilla's .005 forward thrust.
-        const turn = steering.turn;
-        const nextOmega = Math.fround(Math.fround(Math.fround(state.omega)*friction)+turn);
-        const nextYaw = Math.fround(Math.fround(Math.fround(state.yaw)+nextOmega)*Math.fround(Math.PI/180));
-        const headingX = physics.mcSin(-nextYaw), headingZ = physics.mcCos(nextYaw);
-        const thrustX = tx*bestW.parallel + nx*sideThrust;
-        const thrustZ = tz*bestW.parallel + nz*sideThrust;
-        const projectedRequest = headingX*thrustX + headingZ*thrustZ;
-        const turnThrust = cumulativeTurnThrust(state,targetYaw,referenceOmega,
-          friction,narrowRoom,nx,nz,sideThrust,capture && (information.layers.cumulative || information.layers.rotation));
-        const forwardEffect = speed > 1e-6
-          ? (headingX*state.vx+headingZ*state.vz)/speed : 0;
-        const cumulativeDuty = Math.max(0,turnThrust.duty
-          -brakeWeight*Math.max(0,forwardEffect));
-        const duty = useW ? clamp(Math.max(projectedRequest/.04,cumulativeDuty),0,1) : 0;
-        let w = false;
-        if (duty > 0) {
-          const phase = autoThrottlePhase + duty;
-          w = phase >= 1;
-          if (!inspect) autoThrottlePhase = phase - (w ? 1 : 0);
-        }
-        // Compare the actual next-heading inputs, including bare-turn thrust.
-        // Weak S must earn its extra input with a material impulse improvement.
-        const nextAlong = headingX*tx+headingZ*tz;
-        const nextSide = headingX*nx+headingZ*nz;
-        const coastThrust = turn ? .005 : 0;
-        const releasedError = (coastThrust*nextAlong-requestedParallel)**2
-          +(coastThrust*nextSide-sideThrust)**2;
-        const reverseError = (-.005*nextAlong-requestedParallel)**2
-          +(-.005*nextSide-sideThrust)**2;
-        const s = !w && !coastBrake && reverseError+.00004 < releasedError;
-        if (capture) solverVisualization = { state: { ...state }, revision: informationRevision,
-          targetProgress: autoTargetProgress, projection, p, tx, tz, nx, nz, friction,
-          narrowRoom, targetYaw, referenceOmega, requestedParallel, sideThrust, parallelLimit,
-          bestW, evaluations, searchRanges, turnThrust, cumulativeDuty, duty, useW,
-          keys: inspect ? { ...autoKeys } : { w, a: turn < 0, s, d: turn > 0 } };
-        return { keys: { w, a: turn < 0, s, d: turn > 0 }, demand: duty, p,
-          debug: { targetAlong, targetSide, steeringSide, targetYaw, yawError, brakeError,
-            lookahead: p.s-projection.s, targetS: p.s, shortcut, cutRoom, leadTicks,
-            pointBearing, edgeRisk, brakeWeight, rearTurnWeight, useW,
-            bestWYaw: bestW.yaw, bestWCost: bestW.cost, coastCost,
-            cumulativeSide: turnThrust.availableSide, requiredSide: turnThrust.requiredSide,
-            firstSide: turnThrust.firstSide, turnTicks: turnThrust.ticks,
-            cumulativeDuty, forwardEffect, duty, coastBrake } };
-      }
       function runAuto() {
         resetInformationAnimation();
-        if (routeLength < .1) return;
+        if (!(routeLength > 0)) return;
+        viewTargetHistory = manualPreview = null;
         if (playing) setPlaying(false);
         saveHistory();
         const start = routeAt(0);
@@ -1746,23 +1935,17 @@
         previousBoat = { ...boat };
         trace = [{ x: boat.x, z: boat.z }];
         subtickPhase = 0;
-        autoProgress = routeProjection(boat.x, boat.z, 0)?.s ?? 0;
-        autoTargetProgress = autoProgress;
-        autoVisualTargetProgress = autoProgress;
-        autoThrottlePhase = 1;
+        autoProgress = 0;
+
         autoMaxError = 0;
         autoTicks = 0;
-        autoTravelled = 0;
         sequenceStart = copy(boat);
         sequenceStartPhase = 0;
         sequence = [];
         selectedSequenceIndex = -1;
         recording = true;
         inputMode = 'auto';
-        const decision = autoControl(boat);
-        autoKeys = decision.keys;
-        autoLastDemand = decision.demand;
-        autoDebug = decision.debug;
+        applyGuidance(trackProjection(boat.x,boat.z,autoProgress,0));
         renderSequence();
         setPlaying(true);
       }
@@ -1787,45 +1970,47 @@
       }
       function advanceSubtick(boundaryTime, overrideKeys = null) {
         if (inputMode === 'manual' && !overrideKeys) applyKeyEvents(boundaryTime);
+        if (inputMode === 'auto' && (!autoDecision || autoDecision.state !== boat)) applyGuidance(displayedProjection(boat));
         const keys = inputMode === 'sequence' ? currentSequenceKeys()
           : inputMode === 'auto' ? autoKeys : inputMode === 'deep' ? deepKeys : overrideKeys ?? { ...sampledKeys };
         if (!keys) { setPlaying(false); return; }
+        // A generated path may terminate at the last supported centre, not at a stopping bay.
+        // Pause before recording/executing an unsafe live tick; do not clamp motion or claim a finish.
+        const live = inputMode === 'auto' && livePath ? autoDecision : null;
+        if (live) {
+          live.nextState ??= physics.step(boat,keys,terrainAt);
+          if (!(live.stepClear ??= chordOnIce(boat,live.nextState))) {
+            recording = false;
+            setPlaying(false);
+            showToast('安全暂停 · 下一 tick 船体将离开冰面');
+            return;
+          }
+        }
         if (recording && ((mode === 'drive' && inputMode === 'manual') || inputMode === 'auto')) recordKeys(keys);
         lastKeys = keys;
         subtickPhase = (subtickPhase + 1) % SUBTICKS_PER_TICK;
         if (subtickPhase === 0) {
           previousBoat = { ...boat };
-          boat = physics.step(boat, keys, terrainAt);
+          boat = live?.nextState ?? physics.step(boat, keys, terrainAt);
           trace.push({ x: boat.x, z: boat.z });
           if (trace.length > 12000) trace.splice(0, 1000);
+          const moved = Math.hypot(boat.x-previousBoat.x,boat.z-previousBoat.z);
+          const p = inputMode === 'deep' ? null : trackProjection(boat.x,boat.z,autoProgress,moved);
+          if (p) autoProgress = p.s;
           if (inputMode === 'auto') {
-            autoTravelled += Math.hypot(boat.x-previousBoat.x, boat.z-previousBoat.z);
-            const p = routeProjection(boat.x, boat.z, autoProgress);
-            autoProgress = p.s;
             if (livePath && !livePath.done) extendLivePath();
             autoTicks++;
             autoMaxError = Math.max(autoMaxError, p.distance);
-            const end = routeAt(routeLength);
-            const distanceToEnd = Math.hypot(boat.x-end.x, boat.z-end.z);
-            const endSpeed = Math.hypot(boat.vx,boat.vz);
-            const nearLastSegment = autoProgress >= routeLength - Math.max(2,endSpeed*3);
-            const nearEndPoint = distanceToEnd <= Math.max(2,endSpeed*3);
-            const beyondEnd = (boat.x-end.x)*end.tx + (boat.z-end.z)*end.tz >= 0;
-            // A nearby endpoint on a returning route is not a completed lap.
-            const travelledEnough = autoTravelled >= routeLength * .85;
-            const tickLimit = Math.max(250, Math.ceil(routeLength/.2)*8);
-            const stillTracing = livePath && !livePath.done;
-            if (!stillTracing && ((travelledEnough && nearLastSegment && nearEndPoint && beyondEnd) || autoTicks >= tickLimit)) {
-              if (autoTicks < tickLimit) autoTargetProgress = routeLength;
+            // The connected foot, not a globally nearby endpoint or the HUD target, owns progress.
+            // At the final arc knot its tangent defines the finish plane. Use the measured new pose.
+            if ((!livePath || livePath.done) && p.s === routeLength &&
+                (boat.x-p.x)*p.tx+(boat.z-p.z)*p.tz >= 0) {
               recording = false;
               setPlaying(false);
-              showToast(`${autoTicks >= tickLimit ? '已停止' : '到达路线末端'} · 最大偏差 ${autoMaxError.toFixed(2)} 格`);
-            } else {
-              const decision = autoControl(boat);
-              autoKeys = decision.keys;
-              autoLastDemand = decision.demand;
-              autoDebug = decision.debug;
+              showToast(`到达路线末端 · 最大偏差 ${autoMaxError.toFixed(2)} 格`);
             }
+            // The HUD describes the displayed tick even on the finish plane; no further key is recorded here.
+            applyGuidance(p);
           } else if (inputMode === 'deep') {
             const projection = routeProjectionLocal(boat.x, boat.z, deepProgress);
             deepProgress = projection.s;
@@ -1877,10 +2062,7 @@
         paintSegment(point, point, erase);
       }
       function paintSegment(a, b, erase) {
-        informationRevision++;
-        solverVisualization = null;
-        clearPathPreview();
-        routeWidthCache.clear();
+        let changed = false, supportChanged = false;
         const radius = Math.max(.5, brushWidth() / 2);
         const minX = Math.floor(Math.min(a.x,b.x) - radius - .5);
         const maxX = Math.ceil(Math.max(a.x,b.x) + radius + .5);
@@ -1894,10 +2076,22 @@
             const px = x+.5-a.x, pz = z+.5-a.z;
             const t = length2 ? clamp((px*dx+pz*dz)/length2,0,1) : 0;
             const ex = px-dx*t, ez = pz-dz*t;
-            if (ex*ex+ez*ez <= radius*radius) tiles.set(tileKey(x,z), type);
+            if (ex*ex+ez*ez > radius*radius) continue;
+            if (!changed || (livePath && !supportChanged)) {
+              const old = terrainAt(x,z);
+              changed ||= old !== type;
+              supportChanged ||= MATERIALS.has(old) !== MATERIALS.has(type);
+            }
+            // Even a physically identical explicit tile remains a real editor override.
+            tiles.set(tileKey(x,z),type);
           }
         }
-        boat.friction = physics.frictionAt(boat.x, boat.z, terrainAt);
+        if (changed) {
+          invalidateGuidance();
+          if (supportChanged) recheckLiveTerrain();
+          routeWidthCache.clear();
+          boat.friction = contactRetention(boat.x,boat.z);
+        }
         invalidate();
       }
       function curveHit(point) {
@@ -2277,17 +2471,17 @@
         const newSpawnPoint = validatePoint(data.spawn);
         if (!finite(data.spawn.yaw)) throw Error('船头角度无效');
         const newSpawn = { ...newSpawnPoint, yaw: Math.fround(data.spawn.yaw) };
-        let newBoat = { x: newSpawn.x, z: newSpawn.z, vx: 0, vz: 0, yaw: newSpawn.yaw, omega: 0, tick: 0, friction: 0.6 };
+        let newBoat = { x: newSpawn.x, z: newSpawn.z, vx: 0, vz: 0, yaw: newSpawn.yaw, omega: 0, tick: 0, friction: physics.FRICTION.ground };
         if (data.boat) {
           validatePoint(data.boat);
           if (![data.boat.vx, data.boat.vz, data.boat.yaw, data.boat.omega].every(finite) || !Number.isSafeInteger(data.boat.tick) || data.boat.tick < 0) throw Error('船状态无效');
-          newBoat = { x: data.boat.x, z: data.boat.z, vx: data.boat.vx, vz: data.boat.vz, yaw: Math.fround(data.boat.yaw), omega: Math.fround(data.boat.omega), tick: data.boat.tick, friction: 0.6 };
+          newBoat = { x: data.boat.x, z: data.boat.z, vx: data.boat.vx, vz: data.boat.vz, yaw: Math.fround(data.boat.yaw), omega: Math.fround(data.boat.omega), tick: data.boat.tick, friction: physics.FRICTION.ground };
         }
         let newSequenceStart = null;
         if (data.sequenceStart) {
           validatePoint(data.sequenceStart);
           if (![data.sequenceStart.vx, data.sequenceStart.vz, data.sequenceStart.yaw, data.sequenceStart.omega].every(finite) || !Number.isSafeInteger(data.sequenceStart.tick) || data.sequenceStart.tick < 0) throw Error('录制起点无效');
-          newSequenceStart = { x: data.sequenceStart.x, z: data.sequenceStart.z, vx: data.sequenceStart.vx, vz: data.sequenceStart.vz, yaw: Math.fround(data.sequenceStart.yaw), omega: Math.fround(data.sequenceStart.omega), tick: data.sequenceStart.tick, friction: 0.6 };
+          newSequenceStart = { x: data.sequenceStart.x, z: data.sequenceStart.z, vx: data.sequenceStart.vx, vz: data.sequenceStart.vz, yaw: Math.fround(data.sequenceStart.yaw), omega: Math.fround(data.sequenceStart.omega), tick: data.sequenceStart.tick, friction: physics.FRICTION.ground };
         }
         const newSequence = Array.isArray(data.sequence) ? data.sequence.map(r => {
           const units = data.version === 1 ? r.ticks * SUBTICKS_PER_TICK : r.units;
@@ -2342,9 +2536,7 @@
         penCurve = null;
         penRoute = tool === 'route' ? resumeRoutePen() : null;
         autoProgress = 0;
-        autoTargetProgress = 0;
-        autoVisualTargetProgress = 0;
-        autoLastDemand = 0;
+
         inputMode = 'manual';
         information.enabled = newInformation.enabled;
         resetInformationAnimation();
@@ -2547,9 +2739,11 @@
       }
       function runSequence() {
         if (!sequence.length) return;
+        viewTargetHistory = manualPreview = null;
         if (inputMode === 'auto') { if (playing) setPlaying(false); recording = false; renderSequence(); }
         if (sequenceStart) {
           boat = copy(sequenceStart);
+          autoProgress = routeProjection(boat.x,boat.z,0)?.s ?? 0;
           boat.friction = physics.frictionAt(boat.x,boat.z,terrainAt);
           previousBoat = { ...boat };
           trace = [{ x:boat.x, z:boat.z }];
@@ -2684,7 +2878,7 @@
         }
         if (tool === 'bezier') drawPenPreview('bezier','#9cdcfe',Math.max(2,brushWidth()*camera.scale));
       }
-      function drawRoutes(projection) {
+      function drawRoutes(frame) {
         for (const route of routes) drawCurvePath(route.points, route.id === selectedRouteId ? '#d6b2dd' : '#b48ac0', route.id === selectedRouteId ? 2.6 : 2, false);
         const selected = routes.find(route => route.id === selectedRouteId);
         if (selected) {
@@ -2698,15 +2892,15 @@
           }
         }
         if (tool === 'route') drawPenPreview('route','#c8a0d0',2);
-        if (!projection) return;
-        const p = projection;
+        if (!frame) return;
+        const p = frame.displayP, safe = frame.displayChordSafe, color = safe ? '#dcdcaa' : '#f48771';
         const screen = screenFromWorld(p.x, p.z);
         const tip = screenFromWorld(p.x + p.tx, p.z + p.tz);
-        drawArrow(screen, tip, '#dcdcaa', 2.2);
-        ctx.fillStyle = '#dcdcaa';
+        drawArrow(screen, tip, color, 2.2);
+        ctx.fillStyle = color;
         ctx.beginPath(); ctx.arc(screen.x,screen.y,4.5,0,Math.PI*2); ctx.fill();
         ctx.font = '12px Consolas, monospace';
-        ctx.fillText('p',screen.x+8,screen.y-8);
+        ctx.fillText(!safe ? 'p · 弦线离冰' : frame.held ? 'p · 保持' : 'p',screen.x+8,screen.y-8);
       }
       function drawTrace(visualBoat) {
         if (!trace.length) return;
@@ -2794,7 +2988,7 @@
       }
       function informationChart(center, above, width, height) {
         const right = center.x+80+width <= innerWidth-12;
-        const key = above ? 'search.chart' : 'cumulative.chart';
+        const key = above ? 'candidates.chart' : 'rotation.chart';
         const x = clamp(smoothInformation(key+'.x',right ? center.x+80 : center.x-80-width),12,Math.max(12,innerWidth-width-12));
         const preferredY = above ? center.y-height-28 : center.y+40;
         const y = clamp(smoothInformation(key+'.y',preferredY),12,Math.max(12,innerHeight-height-64));
@@ -2805,15 +2999,13 @@
         return { x: x+10, y: y+10, width: width-20, height: height-20 };
       }
       function currentSolverVisualization() {
-        if (inputMode !== 'auto' || !routeSegments.length ||
-            !['thrust','cumulative','search','rotation'].some(key => information.layers[key])) return null;
-        const anchor = solverVisualization?.state;
-        if (!anchor || solverVisualization.revision !== informationRevision ||
-            solverVisualization.targetProgress !== autoTargetProgress ||
-            ['x','z','vx','vz','yaw','omega','tick'].some(key => anchor[key] !== boat[key])) {
-          // Read-only inspection also works when paused. It must not advance p,
-          // consume the throttle accumulator, record input, or move the boat.
-          autoControl(boat,true);
+        if (!captureGuidance() || inputMode !== 'auto' || autoDecision?.state !== boat) return null;
+        if (!solverVisualization) {
+          const { state,foot,result } = autoDecision;
+          // Enabling a layer while paused inspects the same tick. Never replace the applied keys or target.
+          const visual = result.visual ?? decideGuidance(state,foot,true).visual;
+          solverVisualization = { ...visual, state, keys: result.keys, p: autoDecision.p, solverP: result.p, debug: result.debug,
+            next: physics.step(state,result.keys,terrainAt) };
         }
         return solverVisualization;
       }
@@ -2841,13 +3033,12 @@
         informationAnimationUpdated.clear();
         informationAnimationTime = 0;
         informationMoving = false;
-        lastInformationSolvers.clear();
         lastInformationProjection = null;
-        lastInformationTarget = null;
+
         informationWidthSample = null;
         informationDynamics = null;
         informationCoastPrediction = null;
-        informationChord = null;
+
         informationContactTiles.clear();
         informationContactCounts = { blue: 0, packed: 0, ice: 0, ground: 0 };
         informationContactRetention = 0;
@@ -2876,19 +3067,18 @@
         if (!hidden) positionInformationPanel();
         invalidate();
       }
-      function drawInformation(visualBoat, projection, target) {
+      function drawInformation(visualBoat, projection, frame) {
+        const target = frame?.displayP;
         const layers = information.layers;
         const rawProjection = projection ?? lastInformationProjection;
         const rawSpeed = Math.hypot(visualBoat.vx,visualBoat.vz);
         const currentSolver = information.enabled ? currentSolverVisualization() : null;
-        if (currentSolver) for (const key of ['thrust','cumulative','search','rotation']) {
-          if (layers[key]) lastInformationSolvers.set(key,currentSolver);
-        }
         if (projection) lastInformationProjection = projection;
-        if (target) lastInformationTarget = target;
         const available = { direction: !!target, slip: rawSpeed > 1e-8,
           velocity: !!target && rawSpeed > 1e-8, clearance: true,
-          thrust: !!currentSolver, cumulative: !!currentSolver, search: !!currentSolver, rotation: !!currentSolver,
+          thrust: !!currentSolver && finite(currentSolver.fx) && finite(currentSolver.fz),
+          prediction: !!currentSolver && finite(currentSolver.debug.leadTicks), candidates: !!currentSolver?.evaluations?.length,
+          rotation: !!currentSolver?.action && finite(currentSolver.action.nextYaw),
           projection: !!projection, curvature: !!projection, chord: !!target,
           contacts: true, acceleration: true, coast: Math.hypot(boat.vx,boat.vz) > 1e-8 };
         const opacity = {};
@@ -2897,13 +3087,6 @@
         if (!Object.values(opacity).some(value => value > 0)) return;
         if (information.enabled && (layers.acceleration || layers.coast)) collectInformationDynamics();
         if (information.enabled && layers.contacts) collectInformationContacts(visualBoat);
-        if (information.enabled && layers.chord && target) {
-          informationChord = Array.from({ length: 16 },(_,index) => {
-            const t = index/15;
-            const dx = (target.x-visualBoat.x)*t, dz = (target.z-visualBoat.z)*t;
-            return { dx, dz, safe: hullOnIce(visualBoat.x+dx,visualBoat.z+dz) };
-          });
-        }
         const speed = smoothInformation('boat.speed',rawSpeed);
         const routeOpacity = smoothInformation('route.opacity',projection ? 1 : 0,false,0);
         const velocityYaw = smoothInformation('boat.velocityYaw',rawSpeed > 1e-8
@@ -2912,7 +3095,6 @@
         visualBoat = { ...visualBoat, vx: -Math.sin(velocityYaw)*speed, vz: Math.cos(velocityYaw)*speed,
           yaw: smoothInformation('boat.yaw',visualBoat.yaw,true) };
         projection = smoothInformationRoute('projection',projection ?? lastInformationProjection);
-        target = smoothInformationRoute('target',target ?? lastInformationTarget);
         const motionOpacity = smoothInformation('boat.motionOpacity',rawSpeed > 1e-8 ? 1 : 0,false,0);
         ctx.save(); ctx.lineCap = 'butt'; ctx.setLineDash([]);
         const center = screenFromWorld(visualBoat.x,visualBoat.z);
@@ -2922,7 +3104,7 @@
         const extraLayers = {
           projection: () => projection && drawProjectionInformation(visualBoat,center,projection),
           curvature: () => projection && drawCurvatureInformation(visualBoat,center,projection,rawProjection),
-          chord: () => drawChordInformation(visualBoat,center),
+          chord: () => drawChordInformation(frame),
           contacts: () => drawContactInformation(visualBoat,center),
           acceleration: () => drawAccelerationInformation(visualBoat,center),
           coast: () => drawCoastInformation(visualBoat,center)
@@ -2935,7 +3117,7 @@
           ctx.save(); ctx.globalAlpha = opacity.direction;
           const tangent = informationRay(visualBoat,target.tx,target.tz,74);
           const p = screenFromWorld(target.x,target.z);
-          informationLine(center,p,'#dcdcaa55',true);
+          informationLine(screenFromWorld(frame.state.x,frame.state.z),p,frame.displayChordSafe ? '#dcdcaa55' : '#f48771',true);
           ctx.setLineDash([5,4]); drawArrow(center,tangent,'#dcdcaa',1.6); ctx.setLineDash([]);
           if (motionOpacity > 0) {
             ctx.save(); ctx.globalAlpha *= motionOpacity;
@@ -2976,20 +3158,19 @@
           if (projection && routeOpacity > 0) {
             ctx.save(); ctx.globalAlpha *= routeOpacity;
             const nx = -projection.tz, nz = projection.tx;
-            // Sample real geometry with a separate display cache. Interpolated
-            // coordinates must never populate the controller's width cache.
+            // Display samples are separate from any physics or guidance state.
             const widthKey = `${informationRevision}:${Math.round(rawProjection.s*2)}`;
             if (informationWidthSample?.key !== widthKey) informationWidthSample = {
-              key: widthKey, width: routeHalfWidthAt(rawProjection,false)
+              key: widthKey, widths: routeEdgeDistances(rawProjection)
             };
-            const halfWidth = smoothInformation('clearance.halfWidth',informationWidthSample.width);
             for (const sign of [-1,1]) {
+              const halfWidth = smoothInformation('clearance.width.'+sign,informationWidthSample.widths[sign > 0 ? 1 : 0]);
               const edge = { x: projection.x+nx*halfWidth*sign, z: projection.z+nz*halfWidth*sign };
               informationLine(screenFromWorld(edge.x-projection.tx*1.5,edge.z-projection.tz*1.5),
                 screenFromWorld(edge.x+projection.tx*1.5,edge.z+projection.tz*1.5),'#ce9178',true,1.5);
             }
             const side = visualBoat.vx*nx+visualBoat.vz*nz;
-            const distance = side*Math.abs(side)/(2*.04);
+            const distance = side*Math.abs(side)/(2*physics.MODEL.forward);
             const end = screenFromWorld(visualBoat.x+nx*distance,visualBoat.z+nz*distance);
             drawArrow(center,end,'#ce9178',2);
             if (Math.abs(distance) > 1e-8) informationDot(end,'#ce9178',3);
@@ -2997,42 +3178,23 @@
           }
           ctx.restore();
         }
-        for (const key of ['thrust','cumulative','search','rotation']) {
-          const solver = lastInformationSolvers.get(key);
-          if (opacity[key] <= 0 || !solver) continue;
-          ctx.save(); ctx.globalAlpha = opacity[key];
-          if (key === 'thrust') drawThrustInformation(visualBoat,center,solver);
-          if (key === 'cumulative') drawCumulativeInformation(visualBoat,center,solver);
-          if (key === 'search') drawSearchInformation(center,solver);
-          if (key === 'rotation') drawRotationInformation(visualBoat,center,solver);
-          ctx.restore();
+        for (const [key,paint] of Object.entries({ thrust: drawThrustInformation, prediction: drawInputPrediction,
+          candidates: drawCandidateInformation, rotation: drawRotationInformation })) {
+          if (!available[key] || opacity[key] <= 0) continue;
+          ctx.save(); ctx.globalAlpha = opacity[key]; paint(visualBoat,center,currentSolver); ctx.restore();
         }
         ctx.restore();
       }
       function drawThrustInformation(visualBoat, center, solver) {
-        const { tx,tz,nx,nz,bestW,sideThrust } = solver;
-        const radius = 58;
-        const point = (x,z,key) => {
-          x = smoothInformation('thrust.'+key+'.x',x);
-          z = smoothInformation('thrust.'+key+'.z',z);
-          const tip = screenFromWorld(visualBoat.x+x,visualBoat.z+z);
-          return { x: center.x+(tip.x-center.x)/camera.scale*radius/.04,
-            y: center.y+(tip.y-center.y)/camera.scale*radius/.04 };
-        };
-        ctx.strokeStyle = '#c586c040'; ctx.lineWidth = 1; ctx.setLineDash([3,4]);
-        ctx.beginPath(); ctx.arc(center.x,center.y,radius,0,Math.PI*2); ctx.stroke(); ctx.setLineDash([]);
-        const along = point(tx*bestW.parallel,tz*bestW.parallel,'along');
-        const side = point(nx*sideThrust,nz*sideThrust,'side');
-        const wanted = { x: along.x+side.x-center.x, y: along.y+side.y-center.y };
-        informationLine(along,wanted,'#c586c070',true); informationLine(side,wanted,'#c586c070',true);
-        drawArrow(center,along,'#d7ba7d',1.3); drawArrow(center,side,'#b5cea8',1.3);
-        drawArrow(center,wanted,'#c586c0',2.4);
-        const next = physics.step(solver.state,solver.keys,terrainAt);
-        // Subtract retained world momentum: only the actual control impulse remains.
-        const actual = point(next.vx-solver.state.vx*next.friction,next.vz-solver.state.vz*next.friction,'actual');
-        drawArrow(center,actual,'#58c4dd',2);
-        informationLine(wanted,actual,'#c586c0',true);
-        informationDot(actual,'#58c4dd',3);
+        const { fx,fz,state,next } = solver;
+        const retained = physics.retainedMotion(state,next.friction);
+        const scale = 58/Math.max(physics.MODEL.forward,Math.hypot(fx,fz));
+        const tip = (x,z) => informationRay(visualBoat,x,z,scale*Math.hypot(x,z));
+        const wanted = tip(fx,fz), actual = tip(next.vx-retained.vx,next.vz-retained.vz);
+        ctx.strokeStyle = '#c586c070'; ctx.lineWidth = 1; ctx.setLineDash([3,4]);
+        ctx.beginPath(); ctx.arc(center.x,center.y,physics.MODEL.forward*scale,0,Math.PI*2); ctx.stroke(); ctx.setLineDash([]);
+        drawArrow(center,wanted,'#c586c0',2.4); drawArrow(center,actual,'#58c4dd',1.8);
+        informationLine(wanted,actual,'#c586c0',true); informationDot(actual,'#58c4dd',2.5);
       }
       function collectInformationDynamics() {
         const keys = inputMode === 'auto' ? autoKeys : inputMode === 'sequence'
@@ -3118,9 +3280,9 @@
         }
         const alongSpeed = Math.max(0,boat.vx*rawProjection.tx+boat.vz*rawProjection.tz);
         const demand = alongSpeed*alongSpeed*rawProjection.curvature;
-        const amount = smoothInformation('curvature.demand',demand/(.04+Math.abs(demand)));
+        const amount = smoothInformation('curvature.demand',demand/(physics.MODEL.forward+Math.abs(demand)));
         const wanted = informationRay(visualBoat,nx*amount,nz*amount,80*Math.abs(amount));
-        drawArrow(center,wanted,informationSafetyColor('curvature.authority',Math.abs(demand) <= .04),2);
+        drawArrow(center,wanted,informationSafetyColor('curvature.authority',Math.abs(demand) <= physics.MODEL.forward),2);
         const tangent = informationRay(visualBoat,projection.tx,projection.tz,4);
         const dx = tangent.x-center.x, dy = tangent.y-center.y;
         for (const sign of [-1,1]) {
@@ -3128,21 +3290,25 @@
           informationLine({ x:mark.x-dx,y:mark.y-dy },{ x:mark.x+dx,y:mark.y+dy },'#e5c07b',false,1.4);
         }
       }
-      function drawChordInformation(visualBoat, center) {
-        if (!informationChord) return;
-        const opacity = ctx.globalAlpha;
-        let previous = center;
-        informationChord.forEach((sample,index) => {
-          const key = 'chord.sample.'+index;
-          const point = { x: visualBoat.x+smoothInformation(key+'.x',sample.dx),
-            z: visualBoat.z+smoothInformation(key+'.z',sample.dz) };
-          const screen = screenFromWorld(point.x,point.z);
-          const color = informationSafetyColor(key+'.safety',sample.safe);
-          informationLine(previous,screen,color,true,1.3); informationDot(screen,color,2.5);
-          if (index%5 === 0) {
-            ctx.globalAlpha = opacity*.4; informationHull(point,color); ctx.globalAlpha = opacity;
-          }
-          previous = screen;
+      function drawChordInformation(frame) {
+        if (!frame) return;
+        if (!frame.chordSamples) {
+          const a = frame.state, b = frame.displayP;
+          let previous = a;
+          frame.chordSamples = Array.from({ length: 16 },(_,i) => {
+            const point = i === 15 ? b : { x: a.x+(b.x-a.x)*i/15, z: a.z+(b.z-a.z)*i/15 };
+            const sample = { ...point, segmentSafe: chordOnIce(previous,point), hullSafe: hullOnIce(point.x,point.z) };
+            previous = point;
+            return sample;
+          });
+        }
+        let previous = screenFromWorld(frame.state.x,frame.state.z);
+        frame.chordSamples.forEach((sample,i) => {
+          const point = screenFromWorld(sample.x,sample.z), color = sample.hullSafe ? '#98c379' : '#f48771';
+          informationLine(previous,point,sample.segmentSafe ? '#98c379' : '#f48771',true,1.3);
+          informationDot(point,color,2.5);
+          if (i%5 === 0) informationHull(sample,color);
+          previous = point;
         });
       }
       function drawContactInformation(visualBoat, center) {
@@ -3228,137 +3394,61 @@
           drawArrow(previous,tip,'#7ec8c8',1.6);
         }
       }
-      function drawCumulativeInformation(visualBoat, center, solver) {
-        const samples = solver.turnThrust.samples ?? [];
-        const sign = Math.sign(solver.sideThrust);
-        const opacity = ctx.globalAlpha;
-        for (let index = 0; index < 28; index++) {
-          const sample = samples[index];
-          const key = 'cumulative.ray.'+index;
-          const visible = smoothInformation(key+'.opacity',sample ? 1 : 0,false,0);
-          if (visible <= 0) continue;
-          const angle = smoothInformation(key+'.yaw',(sample ?? samples.at(-1))?.yaw ?? solver.targetYaw,true)*Math.PI/180;
-          const tip = informationRay(visualBoat,-Math.sin(angle),Math.cos(angle),82+index*1.5);
-          const useful = smoothInformation(key+'.useful',(sample ?? samples.at(-1))?.side > 0 ? 1 : 0);
-          const color = `rgb(${244-63*useful},${135+71*useful},${113+55*useful})`;
-          ctx.globalAlpha = opacity*visible*(.15+.45*(index+1)/Math.max(samples.length,index+1));
-          drawArrow(center,tip,color,1); informationDot(tip,color,1.7);
-        }
-        ctx.globalAlpha = opacity;
-        const chart = informationChart(center,false,188,106);
-        const bottom = chart.y+chart.height-16;
-        const max = Math.max(solver.turnThrust.availableSide,solver.turnThrust.requiredSide,1e-8);
-        const ticks = Math.max(samples.length,1);
-        const height = chart.height-20;
-        const at = (index,key) => {
-          const sample = samples[Math.min(index-1,samples.length-1)];
-          const x = smoothInformation('cumulative.graph.'+index+'.x',sample ? sample.tick/ticks : 1);
-          const y = smoothInformation('cumulative.graph.'+index+'.'+key,sample ? sample[key]/max : 0);
-          return { x: chart.x+x*chart.width, y: bottom-y*height };
-        };
-        informationLine({ x:chart.x,y:chart.y },{ x:chart.x,y:bottom },'#555555');
-        informationLine({ x:chart.x,y:bottom },{ x:chart.x+chart.width,y:bottom },'#555555');
-        for (const [key,color] of [['availableSide','#b5cea8'],['requiredSide','#ce9178']]) {
-          let previous = { x: chart.x, y: bottom };
-          for (let index = 1; index <= 28; index++) {
-            const next = at(index,key);
-            informationLine(previous,{ x:next.x,y:previous.y },color,false,1.7);
-            informationLine({ x:next.x,y:previous.y },next,color,false,1.7);
-            previous = next;
+      function drawInputPrediction(visualBoat, center, solver) {
+        if (!solver.prediction) {
+          const samples = [];
+          let predicted = solver.state;
+          for (let tick = 0; tick < solver.debug.leadTicks; tick++) {
+            predicted = tick ? physics.step(predicted,solver.keys,terrainAt) : solver.next;
+            samples.push({ x: predicted.x, z: predicted.z, safe: hullOnIce(predicted.x,predicted.z) });
           }
-          if (samples.length || informationMoving) informationDot(previous,color,3);
+          solver.prediction = samples;
         }
-        ctx.fillStyle = '#353535'; ctx.fillRect(chart.x,bottom+8,chart.width,6);
-        ctx.fillStyle = '#58c4dd'; ctx.fillRect(chart.x,bottom+8,chart.width*smoothInformation('cumulative.duty',solver.duty),6);
-        const rawDuty = smoothInformation('cumulative.rawDuty',solver.turnThrust.duty);
-        informationLine({ x:chart.x+rawDuty*chart.width,y:bottom+5 },{ x:chart.x+rawDuty*chart.width,y:bottom+17 },'#b5cea8',false,2);
-        const normalX = smoothInformation('cumulative.normal.x',solver.nx*sign);
-        const normalZ = smoothInformation('cumulative.normal.z',solver.nz*sign);
-        if (Math.hypot(normalX,normalZ) > 1e-8) {
-          const normal = informationRay(visualBoat,normalX,normalZ,48*Math.hypot(normalX,normalZ));
-          ctx.setLineDash([3,3]); drawArrow(center,normal,'#b5cea8',1); ctx.setLineDash([]);
+        let previous = screenFromWorld(solver.state.x,solver.state.z);
+        for (const sample of solver.prediction) {
+          const point = screenFromWorld(sample.x,sample.z), color = sample.safe ? '#7ec8c8' : '#f48771';
+          informationLine(previous,point,color,true); informationDot(point,color,2); previous = point;
         }
+        const last = solver.prediction.at(-1);
+        if (last) informationHull(last,last.safe ? '#7ec8c8' : '#f48771',1.2);
       }
-      function drawSearchInformation(center, solver) {
-        const evaluations = solver.evaluations ?? [];
-        if (!evaluations.length) return;
-        const chart = informationChart(center,true,188,130);
-        const span = Math.max(solver.parallelLimit,1e-8);
-        const costs = evaluations.map(value => value.cost);
-        const minCost = Math.min(...costs), maxCost = Math.max(...costs);
-        const range = Math.max(maxCost-minCost,1e-12);
-        const opacity = ctx.globalAlpha;
-        const atX = value => chart.x+(value+1)/2*chart.width;
-        const atY = value => chart.y+52-value*46;
-        informationLine({ x:chart.x,y:chart.y+54 },{ x:chart.x+chart.width,y:chart.y+54 },'#555555');
-        informationLine({ x:atX(0),y:chart.y },{ x:atX(0),y:chart.y+54 },'#555555',true);
-        for (let index = 0; index < 35; index++) {
-          const key = 'search.candidate.'+index;
-          const value = evaluations[index] ?? solver.bestW;
-          const visible = smoothInformation(key+'.opacity',evaluations[index] ? 1 : 0,false,0);
-          const x = smoothInformation(key+'.x',value.parallel/span);
-          const y = smoothInformation(key+'.y',(value.cost-minCost)/range);
-          ctx.globalAlpha = opacity*visible*(.22+.78*(index+1)/Math.max(evaluations.length,index+1));
-          informationDot({ x:atX(x),y:atY(y) },'#d7ba7d',2.2);
-        }
-        ctx.globalAlpha = opacity;
-        const best = { x:atX(smoothInformation('search.best.x',solver.bestW.parallel/span)),
-          y:atY(smoothInformation('search.best.y',(solver.bestW.cost-minCost)/range)) };
-        ctx.strokeStyle = '#c586c0'; ctx.fillStyle = '#c586c0'; ctx.lineWidth = 1.5;
-        ctx.beginPath(); ctx.moveTo(best.x,best.y-5); ctx.lineTo(best.x+5,best.y);
-        ctx.lineTo(best.x,best.y+5); ctx.lineTo(best.x-5,best.y); ctx.closePath();
-        ctx.stroke();
-        ctx.globalAlpha = opacity*smoothInformation('search.useW',solver.useW ? 1 : 0);
-        ctx.fill();
-        for (const branch of [-1,1]) {
-          for (let iteration = 0; iteration <= 14; iteration++) {
-            const interval = solver.searchRanges?.find(value => value.branch === branch && value.iteration === iteration);
-            const key = 'search.range.'+branch+'.'+iteration;
-            const visible = smoothInformation(key+'.opacity',interval ? 1 : 0,false,0);
-            const left = smoothInformation(key+'.left',(interval?.left ?? solver.bestW.parallel)/span);
-            const right = smoothInformation(key+'.right',(interval?.right ?? solver.bestW.parallel)/span);
-            const y = chart.y+65+(branch > 0 ? 24 : 0)+iteration*1.3;
-            ctx.globalAlpha = opacity*visible*(.22+.78*(iteration+1)/15);
-            informationLine({ x:atX(left),y },{ x:atX(right),y },'#d7ba7d',false,1);
-          }
-        }
-        ctx.globalAlpha = opacity;
+      function drawCandidateInformation(visualBoat, center, solver) {
+        const { evaluations,chosen,state } = solver;
+        // Same W/S input with a different turn is a different candidate. Each cost is already
+        // the minimum over durations for this complete first input, not a search iteration.
+        const rows = evaluations.filter(row => row.turn === chosen.turn);
+        const steering = chosen.turn < 0 ? 'A' : chosen.turn > 0 ? 'D' : '不转向';
+        const supported = hullOnIce(state.x,state.z);
+        const panel = informationChart(center,true,250,60+19*rows.length);
+        ctx.font = '11px Consolas, monospace'; ctx.fillStyle = '#dcdcaa';
+        ctx.fillText(`首步 ${steering} · ${supported ? '起点全冰' : '起点离冰'}`,panel.x,panel.y+8);
+        ctx.fillStyle = '#b6b6bd';
+        for (const [text,x] of [['纵向',0],['安全',47],['沿线推力',88],['最低代价',157]]) ctx.fillText(text,panel.x+x,panel.y+25);
+        const maxCost = Math.max(...rows.map(row => row.cost));
+        rows.forEach((row,i) => {
+          const y = panel.y+44+i*19, selected = row.turn === chosen.turn && row.w === chosen.w && row.s === chosen.s;
+          const safe = row.safe, ink = !safe ? '#f48771' : selected ? '#79e0c6' : '#d4d4d4';
+          ctx.fillStyle = '#2d2d30'; ctx.fillRect(panel.x,y+2,panel.width,2);
+          ctx.fillStyle = !safe ? '#a45b50' : selected ? '#4ec9b0' : '#847655';
+          ctx.fillRect(panel.x,y+2,maxCost > 0 ? panel.width*row.cost/maxCost : 0,2);
+          ctx.fillStyle = ink;
+          ctx.fillText((selected ? '▸ ' : '  ')+(row.w ? 'W' : row.s ? 'S' : '释放'),panel.x,y);
+          ctx.fillText(row.safe ? '通过' : '未通过',panel.x+47,y);
+          ctx.fillText(row.parallel.toFixed(5),panel.x+88,y); ctx.fillText(row.cost.toExponential(2),panel.x+157,y);
+        });
       }
       function drawRotationInformation(visualBoat, center, solver) {
-        let yaw = solver.state.yaw, omega = solver.state.omega;
-        let releasedYaw = yaw, releasedOmega = omega;
-        const opacity = ctx.globalAlpha;
-        const point = (angle,length) => informationRay(visualBoat,-Math.sin(angle*Math.PI/180),Math.cos(angle*Math.PI/180),length);
-        let previous = point(smoothInformation('rotation.start',yaw,true),112);
-        let releasedPrevious = point(smoothInformation('rotation.releasedStart',yaw,true),126);
-        const count = solver.turnThrust.ticks || 28;
-        for (let tick = 0; tick < 28; tick++) {
-          if (tick < count) {
-            const recorded = solver.turnThrust.samples?.[tick];
-            if (recorded) { yaw = recorded.yaw; omega = recorded.omega; }
-            else {
-              const action = steeringAction(yaw,omega,solver.targetYaw,solver.referenceOmega,solver.friction,solver.narrowRoom);
-              omega = Math.fround(Math.fround(omega)*solver.friction);
-              if (action.turn) omega = Math.fround(omega+action.turn);
-              yaw = Math.fround(Math.fround(yaw)+omega);
-            }
-            releasedOmega = Math.fround(Math.fround(releasedOmega)*solver.friction);
-            releasedYaw = Math.fround(Math.fround(releasedYaw)+releasedOmega);
-          }
-          const key = 'rotation.tick.'+tick;
-          const visible = smoothInformation(key+'.opacity',tick < count ? 1 : 0,false,0);
-          const next = point(smoothInformation(key+'.yaw',yaw,true),112);
-          const released = point(smoothInformation(key+'.releasedYaw',releasedYaw,true),126);
-          ctx.globalAlpha = opacity*visible*(.25+.75*(tick+1)/Math.max(count,tick+1));
-          informationLine(previous,next,'#9cdcfe',false,1.5); informationDot(next,'#9cdcfe',2);
-          informationLine(releasedPrevious,released,'#858585',true,1);
-          previous = next; releasedPrevious = released;
-        }
-        ctx.globalAlpha = opacity;
-        const end = point(smoothInformation('rotation.end',yaw,true),112);
-        const releasedEnd = point(smoothInformation('rotation.releasedEnd',releasedYaw,true),126);
-        ctx.setLineDash([4,4]); drawArrow(center,end,'#9cdcfe',1.5); ctx.setLineDash([]);
-        informationDot(releasedEnd,'#858585',3);
+        const { state,action,debug } = solver;
+        const ray = (yaw,len) => informationRay(visualBoat,-Math.sin(yaw*Math.PI/180),Math.cos(yaw*Math.PI/180),len);
+        const current = ray(state.yaw,57), target = ray(debug.targetYaw,95), next = ray(action.nextYaw,75);
+        informationSector(center,current,next,49,'#9cdcfe');
+        ctx.setLineDash([4,3]); drawArrow(center,target,'#c586c0',1.3); ctx.setLineDash([]);
+        drawArrow(center,next,'#9cdcfe',1.8);
+        const panel = informationChart(center,false,212,69);
+        ctx.font = '11px Consolas, monospace'; ctx.fillStyle = '#d4d4d4';
+        ctx.fillText(`下一船头  ${action.nextYaw.toFixed(1)}°`,panel.x,panel.y+9);
+        ctx.fillText(`目标 − 预测末角  ${debug.brakeError.toFixed(2)}°`,panel.x,panel.y+26);
+        ctx.fillText(`参考角速度  ${debug.referenceOmega.toFixed(2)}°/t`,panel.x,panel.y+43);
       }
       function drawCursor() {
         if (mode === 'drive') return;
@@ -3370,7 +3460,7 @@
         ctx.lineWidth = 1; ctx.setLineDash([4,3]);
         ctx.beginPath(); ctx.arc(p.x,p.y,width*camera.scale/2,0,Math.PI*2); ctx.stroke(); ctx.setLineDash([]);
       }
-      function updateMetrics(visualBoat, projection) {
+      function updateMetrics(projection, guide) {
         const speed = Math.hypot(boat.vx,boat.vz);
         const heading = Math.atan2(-boat.vx,boat.vz) * 180 / Math.PI;
         const slip = speed < 1e-8 ? 0 : ((heading - boat.yaw + 540) % 360 + 360) % 360 - 180;
@@ -3382,13 +3472,15 @@
         $('m-omega').textContent = `${boat.omega.toFixed(2)}°/t`;
         $('m-friction').textContent = physics.frictionAt(boat.x,boat.z,terrainAt).toFixed(3);
         $('m-input').textContent = ['w','a','s','d'].filter(k => lastKeys[k]).map(k => k.toUpperCase()).join('+') || '—';
-        $('m-route-progress-label').textContent = deepMode ? '路线进度' : 'p 进度';
-        $('m-route-error-label').textContent = deepMode ? '离路线' : 'b-p';
-        const p = projection;
+        const p = guide?.foot ?? projection;
+        const target = $('m-target-progress');
+        target.textContent = guide ? `${guide.displayP.s.toFixed(1)}${guide.held ? ' 保持' : guide.retreat ? ' 回撤' : ''}` : '—';
+        target.title = guide ? `选定 P ${guide.p.s.toFixed(2)} / 求解 P ${guide.result.p.s.toFixed(2)} 格 · 旧弦不安全回撤 ${viewTargetHistory.retreats} 次` : '';
         $('m-route-progress').textContent = p ? `${p.s.toFixed(1)} / ${routeLength.toFixed(1)}` : '—';
         $('m-route-error').textContent = p ? p.distance.toFixed(2) : '—';
-        $('m-route-demand').textContent = inputMode === 'auto' ? autoLastDemand.toFixed(2) : '—';
-        $('m-route-heading').textContent = inputMode === 'auto' ? `${(((autoDebug.targetYaw % 360)+360)%360).toFixed(1)}°` : '—';
+        const result = inputMode === 'auto' ? autoDecision?.result : null;
+        $('m-route-demand').textContent = result ? result.demand.toFixed(2) : '—';
+        $('m-route-heading').textContent = result ? `${(((result.debug.targetYaw % 360)+360)%360).toFixed(1)}°` : '—';
       }
       function interpolatedBoat() {
         if (!playing) return boat;
@@ -3412,18 +3504,19 @@
         camera.rotation = mode === 'drive' ? Math.PI-heading : 0;
         return Math.hypot(targetX-camera.x,targetZ-camera.z) > .001;
       }
-      function draw(visualBoat) {
+      function draw(visualBoat,dt) {
         const projection = deepMode
           ? routeProjectionLocal(visualBoat.x, visualBoat.z, autoProgress)
-          : routeProjection(visualBoat.x, visualBoat.z, autoProgress);
-        const target = deepMode ? null
-          : inputMode === 'auto' ? routeAt(autoVisualTargetProgress) : routeLookahead(projection, visualBoat);
+          : displayedProjection(visualBoat);
+        const guide = deepMode ? null : guidanceFrame();
+        const displayMoving = advanceDisplayPoint(guide,dt);
         ctx.clearRect(0,0,innerWidth,innerHeight);
         ctx.fillStyle = '#1e1e1e'; ctx.fillRect(0,0,innerWidth,innerHeight);
         drawGrid(); drawTrace(visualBoat); drawCurves();
-        drawRoutes(target);
-        if (!deepMode) drawInformation(visualBoat,projection,target);
-        drawBoat(visualBoat); drawCursor(); updateMetrics(visualBoat, projection);
+        drawRoutes(guide);
+        if (!deepMode) drawInformation(visualBoat,projection,guide);
+        drawBoat(visualBoat); drawCursor(); updateMetrics(projection,guide);
+        return displayMoving;
       }
       function invalidate() { if (!frameId) frameId = requestAnimationFrame(frame); }
       function frame(time) {
@@ -3454,12 +3547,7 @@
         }
         const visualBoat = interpolatedBoat();
         const cameraMoving = updateCamera(visualBoat,dt);
-        if (inputMode === 'auto') {
-          const remaining = autoTargetProgress-autoVisualTargetProgress;
-          autoVisualTargetProgress += Math.max(0,remaining)*(1-Math.exp(-dt*16));
-          if (autoTargetProgress-autoVisualTargetProgress < .005) autoVisualTargetProgress = autoTargetProgress;
-        } else autoVisualTargetProgress = autoTargetProgress;
-        draw(visualBoat);
+        const displayMoving = draw(visualBoat,dt);
         let timelineMoving = false;
         if (!$('sequence-panel').hidden) {
           const difference = timelineTargetPixelsPerTick - timelinePixelsPerTick;
@@ -3472,7 +3560,7 @@
           }
           drawTimeline();
         }
-        if (playing || cameraMoving || timelineMoving || informationMoving || autoTargetProgress-autoVisualTargetProgress > .005) invalidate();
+        if (playing || cameraMoving || timelineMoving || informationMoving || displayMoving) invalidate();
       }
       function onKey(event, down) {
         if (event.code === 'F1') {
@@ -3728,15 +3816,23 @@
       globalThis.iceBoatLab = Object.freeze({
         getState: () => copy(boat),
         getInformation: () => {
-          if (information.enabled) currentSolverVisualization();
-          return { ...copy(information), solver: information.enabled && inputMode === 'auto' ? copy(solverVisualization) : null };
+          return { ...copy(information), solver: copy(currentSolverVisualization()) };
         },
-        getView: () => { const projection = deepMode
-          ? routeProjectionLocal(boat.x, boat.z, autoProgress)
-          : routeProjection(boat.x,boat.z,autoProgress);
-          const p = deepMode ? null : inputMode === 'auto' ? routeAt(autoTargetProgress) : routeLookahead(projection,boat);
-          return { mode, deepMode, playing, recording, inputMode, clock: boat.tick + subtickPhase / SUBTICKS_PER_TICK, subtickPhase, camera: copy(camera), displayBoat: copy(interpolatedBoat()), route: { length: routeLength, progress: autoProgress, targetProgress: deepMode ? null : autoTargetProgress, projection: copy(projection), p: copy(p), displayP: deepMode ? null : copy(inputMode === 'auto' ? routeAt(autoVisualTargetProgress) : p), maxError: autoMaxError, demand: autoLastDemand, ticks: autoTicks, debug: copy(autoDebug) } }; },
-         autoTick: () => { if (inputMode !== 'auto' || !playing) return copy(boat); for (let unit = 0; unit < SUBTICKS_PER_TICK && playing; unit++) advanceSubtick(performance.now()); return copy(boat); },
+        getView: () => {
+          const projection = deepMode ? routeProjectionLocal(boat.x,boat.z,autoProgress) : displayedProjection(boat);
+          const guide = deepMode ? null : guidanceFrame(), p = guide?.p ?? null;
+          const result = inputMode === 'auto' ? guide?.result : null;
+          return { mode, deepMode, playing, recording, inputMode, clock: boat.tick+subtickPhase/SUBTICKS_PER_TICK,
+            subtickPhase, camera: copy(camera), displayBoat: copy(interpolatedBoat()),
+            route: { length: routeLength, progress: autoProgress, targetProgress: p?.s ?? null,
+              projection: copy(projection), p: copy(p), displayP: copy(guide?.displayP ?? null), solverP: copy(guide?.result.p ?? null),
+              targetChordSafe: targetChordSafe(guide), displayChordSafe: guide?.displayChordSafe ?? null, targetHeld: !!guide?.held, safeRetreat: !!guide?.retreat,
+              liveSafetyStop: !!livePath && !playing && inputMode === 'auto' && autoDecision?.stepClear === false,
+              safeRetreats: guide ? viewTargetHistory.retreats : 0,
+              lastSafeRetreat: copy(guide ? viewTargetHistory.lastRetreat : null),
+              maxError: autoMaxError, demand: result?.demand ?? 0, ticks: autoTicks, debug: copy(result?.debug ?? {}) } };
+        },
+        autoTick: () => { if (inputMode !== 'auto' || !playing) return copy(boat); for (let unit = 0; unit < SUBTICKS_PER_TICK && playing; unit++) advanceSubtick(performance.now()); return copy(boat); },
         deepTick: () => { if (inputMode !== 'deep' || !playing) return copy(boat); for (let unit = 0; unit < SUBTICKS_PER_TICK && playing; unit++) advanceSubtick(performance.now()); return copy(boat); },
         deepLearning: Object.freeze({
           ready: () => deepWorkbench.ready(),
@@ -3756,10 +3852,23 @@
             diagnostics: copy(deepWorkbench.policy?.diagnostics), quality: copy(deepWorkbench.quality),
             rewardSchema: deepWorkbench.policy?.rewardSchema, rewardTerms: copy(deepWorkbench.lastRewardTerms) }),
         }),
-        step: keys => { previousBoat = { ...boat }; boat = physics.step(boat, { ...EMPTY_KEYS, ...keys }, terrainAt); subtickPhase = 0; accumulator = 0; trace.push({ x:boat.x, z:boat.z }); lastKeys = { ...EMPTY_KEYS, ...keys }; autoProgress = routeProjection(boat.x,boat.z,autoProgress)?.s ?? 0; invalidate(); return copy(boat); },
+        step: keys => {
+          previousBoat = { ...boat };
+          lastKeys = { ...EMPTY_KEYS, ...keys };
+          boat = physics.step(boat,lastKeys,terrainAt);
+          subtickPhase = accumulator = 0;
+          trace.push({ x: boat.x, z: boat.z });
+          const foot = trackProjection(boat.x,boat.z,autoProgress,Math.hypot(boat.x-previousBoat.x,boat.z-previousBoat.z));
+          autoProgress = foot?.s ?? 0;
+          if (foot && inputMode === 'auto') applyGuidance(foot);
+          invalidate();
+          return copy(boat);
+        },
         sampleRoute: distance => copy(routeAt(distance)),
+        // Global nearest-point query for map inspection; never commits driving progress.
         projectRoute: (x,z) => copy(routeProjection(x,z,autoProgress)),
         hullOnIce,
+        safeChord: chordOnIce,
         demoCenterline,
         terrainAt,
         exportData: serialize,

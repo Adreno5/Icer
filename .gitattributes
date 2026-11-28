@@ -1,0 +1,5 @@
+# Only the byte-pinned working pages use Windows line endings. Source and harness code are portable.
+/index.html text eol=crlf
+/github/Website/index.html text eol=crlf
+/harness/**/*.json text eol=lf
+/harness/*.mjs text eol=lf

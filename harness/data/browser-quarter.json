@@ -1,0 +1,37 @@
+{
+  "schema": "icer-independent-browser-quarter/v1",
+  "provenance": "独立 Edge / Playwright 进程在冻结后的三份 HTML 上逐页实跑。每行绑定实测页面、退出成功及原始 stdout 测量行；不是 Node Harness 的推断。",
+  "command": "python controller_regression.py --headless --case quarter --html PAGE",
+  "regressionScript": "controller_regression.py",
+  "regressionScriptSha256": "658cb39c91192d397835016c85a4f6317bd3fdaadcc95c83fec01d4f0a879999",
+  "guidanceSha256": "9ae0ab0d9d4d175d29325eac051b5b058eb116941afa926e8423f72e86a3133b",
+  "pages": [
+    {
+      "html": "index.html",
+      "htmlSha256": "aab726ce3fdbcb5e3cacc731ca68a04623993049e0899cf647ee87a727f777e4",
+      "passed": true,
+      "ticks": 39,
+      "unsafeReport": 0,
+      "chordClaimErrors": 0,
+      "stdoutLine": "quarter {\"ticks\": 39, \"playing\": false, \"maxError\": 0.6347841908255244, \"targetRegressions\": 0, \"unsafeOldRetreats\": 0, \"unsafeReport\": 0, \"chordClaimErrors\": 0, \"progress\": 15.709716472065226, \"length\": 15.709716472065226, \"peakSpeed\": 0.638673308620987, \"peakOmega\": 6.700557231903076, \"w\": 30, \"a\": 21, \"s\": 6, \"d\": 17, \"maxSRun\": 6, \"turningW\": 18, \"turningSideImpulse\": 0.41348700158802054, \"offIceTicks\": 0, \"centerGroundTicks\": 0, \"minFriction\": 0.9890000224113464, \"bendEntrySpeed\": null, \"approachPeak\": 0, \"keySteps\": 0, \"keyStepMismatches\": 0, \"maxImpulseResidual\": 0, \"crossTicks\": 0, \"maxCross\": 0, \"rmsCross\": null, \"hullOff\": 0}"
+    },
+    {
+      "html": "github/Website/index.html",
+      "htmlSha256": "e7ff04cf7c4e2de22b469be03a3ae5ca9fbd6a237b20d97cfdf74450ac9f5736",
+      "passed": true,
+      "ticks": 39,
+      "unsafeReport": 0,
+      "chordClaimErrors": 0,
+      "stdoutLine": "quarter {\"ticks\": 39, \"playing\": false, \"maxError\": 0.6347841908255244, \"targetRegressions\": 0, \"unsafeOldRetreats\": 0, \"unsafeReport\": 0, \"chordClaimErrors\": 0, \"progress\": 15.709716472065226, \"length\": 15.709716472065226, \"peakSpeed\": 0.638673308620987, \"peakOmega\": 6.700557231903076, \"w\": 30, \"a\": 21, \"s\": 6, \"d\": 17, \"maxSRun\": 6, \"turningW\": 18, \"turningSideImpulse\": 0.41348700158802054, \"offIceTicks\": 0, \"centerGroundTicks\": 0, \"minFriction\": 0.9890000224113464, \"bendEntrySpeed\": null, \"approachPeak\": 0, \"keySteps\": 0, \"keyStepMismatches\": 0, \"maxImpulseResidual\": 0, \"crossTicks\": 0, \"maxCross\": 0, \"rmsCross\": null, \"hullOff\": 0}"
+    },
+    {
+      "html": "github/Minecraft Mod/Website/index.html",
+      "htmlSha256": "e7ff04cf7c4e2de22b469be03a3ae5ca9fbd6a237b20d97cfdf74450ac9f5736",
+      "passed": true,
+      "ticks": 39,
+      "unsafeReport": 0,
+      "chordClaimErrors": 0,
+      "stdoutLine": "quarter {\"ticks\": 39, \"playing\": false, \"maxError\": 0.6347841908255244, \"targetRegressions\": 0, \"unsafeOldRetreats\": 0, \"unsafeReport\": 0, \"chordClaimErrors\": 0, \"progress\": 15.709716472065226, \"length\": 15.709716472065226, \"peakSpeed\": 0.638673308620987, \"peakOmega\": 6.700557231903076, \"w\": 30, \"a\": 21, \"s\": 6, \"d\": 17, \"maxSRun\": 6, \"turningW\": 18, \"turningSideImpulse\": 0.41348700158802054, \"offIceTicks\": 0, \"centerGroundTicks\": 0, \"minFriction\": 0.9890000224113464, \"bendEntrySpeed\": null, \"approachPeak\": 0, \"keySteps\": 0, \"keyStepMismatches\": 0, \"maxImpulseResidual\": 0, \"crossTicks\": 0, \"maxCross\": 0, \"rmsCross\": null, \"hullOff\": 0}"
+    }
+  ]
+}
