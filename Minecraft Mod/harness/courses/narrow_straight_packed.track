@@ -1,0 +1,7 @@
+# map 981c2c60fbc850320343e6b58b75245c2f9f7baf78f21900a3a347f9caa82907
+start 0 0 -90
+cubic 0 0 230 0 470 0 700 0
+row -2 0 709 packed
+row -1 -1 710 packed
+row 0 -1 710 packed
+row 1 0 709 packed

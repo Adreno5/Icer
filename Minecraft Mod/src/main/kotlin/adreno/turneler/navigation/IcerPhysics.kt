@@ -1,39 +1,61 @@
 package adreno.turneler.navigation
 
-import kotlin.math.PI
 import kotlin.math.sin
 
-/** The horizontal ice-boat tick used by Icer diagnostics; yaw and yaw rate mirror float arithmetic. */
+/** AbstractBoat.floatBoat/controlBoat. Rates at the action boundary are already damped. */
 object IcerPhysics {
-    private val sine = FloatArray(65536) { index -> sin(index * (2.0 * PI / 65536.0)).toFloat() }
+    val FORWARD = 0.04f.toDouble()                 // blocks/tick²
+    val REVERSE = 0.005f.toDouble()
+    val BARE_TURN = 0.005f.toDouble()
+    const val YAW_STEP = 1.0                 // degrees/tick²
     private const val SINE_SCALE = 10430.378350470453
+    private val radiansPerDegree = (Math.PI / 180.0).toFloat()
+    private val sine = FloatArray(65536) { i -> sin(i / SINE_SCALE).toFloat() }
 
-    fun facing(yawRadians: Double): Point2 {
-        val index = (yawRadians.toFloat() * SINE_SCALE).toInt() and 65535
-        return Point2(-sine[index].toDouble(), sine[(index + 16384) and 65535].toDouble())
+    data class Rotation(val yaw: Float, val rate: Float) // vanilla float degrees
+
+    fun rotation(yaw: Double, dampedRate: Double, input: BoatInput): Rotation {
+        var rate = dampedRate.toFloat()
+        if (input.left) rate -= YAW_STEP.toFloat()
+        if (input.right) rate += YAW_STEP.toFloat()
+        return Rotation(yaw.toFloat() + rate, rate)
+    }
+
+    private fun bow(yawDegrees: Float): Point2 {
+        val rad = yawDegrees * radiansPerDegree
+        fun at(index: Double) = sine[(index.toLong() and 65535L).toInt()].toDouble()
+        // Mth.cos offsets its floating table index before truncating, including at negative yaw.
+        return Point2(at(-rad * SINE_SCALE), at(rad * SINE_SCALE + 16384.0))
+    }
+
+    fun facing(yawRadians: Double) = bow(Math.toDegrees(yawRadians).toFloat())
+
+    fun thrust(input: BoatInput): Float {
+        var a = if (input.left != input.right && !input.forward && !input.backward) BARE_TURN.toFloat() else 0f
+        if (input.forward) a += FORWARD.toFloat()
+        if (input.backward) a -= REVERSE.toFloat()
+        return a
+    }
+
+    fun acceleration(rotation: Rotation, input: BoatInput): Point2 {
+        val direction = bow(rotation.yaw)
+        val a = thrust(input)
+        return Point2((direction.x.toFloat() * a).toDouble(), (direction.z.toFloat() * a).toDouble())
     }
 
     fun damp(state: BoatState, friction: Double): BoatState {
-        val retention = friction.coerceIn(0.05, 0.999)
-        val omega = Math.toDegrees(state.angularVelocity).toFloat() * retention.toFloat()
-        return state.copy(velocity = state.velocity * retention,
-            angularVelocity = Math.toRadians(omega.toDouble()))
+        val f = friction.toFloat() // floatBoat promotes its float invFriction to double for world translation only.
+        val rate = Math.toDegrees(state.angularVelocity).toFloat() * f
+        return state.copy(velocity = state.velocity * f.toDouble(), angularVelocity = Math.toRadians(rate.toDouble()))
     }
 
     fun moveAfterDamping(state: BoatState, input: BoatInput): BoatState {
-        var omega = Math.toDegrees(state.angularVelocity).toFloat()
-        if (input.right) omega += 1.0f
-        if (input.left) omega -= 1.0f
-        val yaw = Math.toDegrees(state.yaw).toFloat() + omega
-        var thrust = if (input.left != input.right && !input.forward && !input.backward) 0.005f else 0.0f
-        if (input.forward) thrust += 0.04f
-        if (input.backward) thrust -= 0.005f
-        val acceleration = facing(Math.toRadians(yaw.toDouble())) * thrust.toDouble()
+        val rotation = rotation(Math.toDegrees(state.yaw), Math.toDegrees(state.angularVelocity), input)
+        val acceleration = acceleration(rotation, input)
         val velocity = state.velocity + acceleration
-        return BoatState(state.position + velocity, velocity,
-            Math.toRadians(yaw.toDouble()), Math.toRadians(omega.toDouble()), acceleration, state.y)
+        return BoatState(state.position + velocity, velocity, Math.toRadians(rotation.yaw.toDouble()),
+            Math.toRadians(rotation.rate.toDouble()), acceleration, state.y)
     }
 
-    fun step(state: BoatState, input: BoatInput, friction: Double) =
-        moveAfterDamping(damp(state, friction), input)
+    fun step(state: BoatState, input: BoatInput, friction: Double) = moveAfterDamping(damp(state, friction), input)
 }

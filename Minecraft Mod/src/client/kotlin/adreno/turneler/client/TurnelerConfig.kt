@@ -46,10 +46,10 @@ data class TurnelerConfig(
             val raw = root.remove("parameters")
             val view = root.remove("settingsView")
             val config = GSON.fromJson(root, TurnelerConfig::class.java) ?: TurnelerConfig()
-            config.parameters = IcerParameter.entries.associate { parameter ->
+            config.parameters = IcerParameter.entries.mapNotNull { parameter ->
                 val value = runCatching { raw?.asJsonObject?.get(parameter.key)?.asDouble }.getOrNull()
-                parameter.key to parameter.sanitize(value)
-            }
+                value?.let { parameter.key to it }
+            }.toMap()
             config.settingsView = SettingsViewState.fromJson(view)
             return config.sanitize()
         }

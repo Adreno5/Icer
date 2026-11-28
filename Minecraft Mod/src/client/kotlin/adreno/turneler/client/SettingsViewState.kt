@@ -11,6 +11,7 @@ data class SettingsViewState(
 ) {
     fun sanitize(): SettingsViewState {
         if (page !in PAGES) page = "drive"
+        if (group == OLD_HISTORY) group = HISTORY
         if (group !in GROUPS) group = null
         scrollPositions = scrollPositions.filterKeys { it in KEYS }.mapValues { it.value.coerceIn(0, MAX_SCROLL) }
         return this
@@ -25,6 +26,8 @@ data class SettingsViewState(
     }
 
     companion object {
+        private const val OLD_HISTORY = "曲线拟合"
+        private const val HISTORY = "路线历史"
         private val PAGES = setOf("drive", "tuning", "display")
         private val GROUPS = IcerParameter.entries.map { it.group }.toSet()
         private val KEYS = PAGES + GROUPS.map { "tuning/$it" }
@@ -38,7 +41,8 @@ data class SettingsViewState(
             val group = runCatching { root?.get("group")?.asString }.getOrNull()
             val positions = runCatching { root?.getAsJsonObject("scrollPositions") }.getOrNull()
             val scrolls = KEYS.mapNotNull { key ->
-                val value = runCatching { positions?.get(key)?.asDouble }.getOrNull()
+                val saved = positions?.get(key) ?: if (key == "tuning/$HISTORY") positions?.get("tuning/$OLD_HISTORY") else null
+                val value = runCatching { saved?.asDouble }.getOrNull()
                 if (value == null || !value.isFinite()) null else key to value.coerceIn(0.0, MAX_SCROLL.toDouble()).toInt()
             }.toMap()
             return SettingsViewState(page, group, scrolls).sanitize()

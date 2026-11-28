@@ -16,7 +16,7 @@ import kotlin.math.roundToInt
 class TurnelerConfigScreen(private val client: Minecraft, private val config: TurnelerConfig) :
     Screen(Component.literal("Turneler")) {
     private enum class Page(val key: String, val label: String) {
-        DRIVE("drive", "驾驶"), TUNING("tuning", "调校"), DISPLAY("display", "显示")
+        DRIVE("drive", "驾驶"), TUNING("tuning", "路线调校"), DISPLAY("display", "显示")
     }
     private val view = config.settingsView.sanitize()
     private var page = Page.entries.first { it.key == view.page }

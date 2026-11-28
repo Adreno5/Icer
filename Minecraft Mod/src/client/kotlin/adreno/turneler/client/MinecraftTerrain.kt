@@ -3,7 +3,7 @@ package adreno.turneler.client
 import adreno.turneler.navigation.NavigationEnvironment
 import adreno.turneler.navigation.Point2
 import net.minecraft.core.BlockPos
-import net.minecraft.world.entity.Entity
+import adreno.turneler.navigation.sweptOverlap
 import net.minecraft.world.entity.vehicle.boat.AbstractBoat
 import net.minecraft.world.level.Level
 import net.minecraft.world.level.block.Blocks
@@ -29,7 +29,6 @@ class MinecraftTerrain(
 
     /** Freeze the hull geometry for one worker decision while the live boat continues moving. */
     fun snapshot() = MinecraftTerrain(level, boat, Point2(boat.x, boat.z), boat.boundingBox)
-    private val floorAllowance = box.ysize * 0.25
     private val frictionCache = HashMap<Point2, Double>()
     private val iceCache = HashMap<Long, Boolean>()
 
@@ -50,7 +49,7 @@ class MinecraftTerrain(
             val local = boxAt(position)
             val contact = AABB(local.minX, local.minY - 0.001, local.minZ, local.maxX, local.minY, local.maxZ)
             val boatShape = Shapes.create(contact)
-            var total = 0.0
+            var total = 0.0f
             var count = 0
             val x0 = floor(contact.minX).toInt() - 1
             val x1 = ceil(contact.maxX).toInt() + 1
@@ -65,7 +64,7 @@ class MinecraftTerrain(
                     for (by in y0 until y1) {
                         if (edges > 0 && (by == y0 || by == y1 - 1)) continue
                         val blockPos = BlockPos(bx, by, bz)
-                        if (!level.hasChunkAt(blockPos)) continue
+                        if (!level.hasChunk(bx shr 4, bz shr 4)) continue
                         val state = level.getBlockState(blockPos)
                         if (Shapes.joinIsNotEmpty(
                                 state.getCollisionShape(level, blockPos).move(bx.toDouble(), by.toDouble(), bz.toDouble()),
@@ -79,7 +78,7 @@ class MinecraftTerrain(
                     }
                 }
             }
-            if (count == 0) 0.9 else (total / count).coerceIn(0.05, 0.999)
+            if (count == 0) 0.9 else (total / count).toDouble()
         }
     }
 
@@ -88,21 +87,19 @@ class MinecraftTerrain(
         to: Point2,
     ): Boolean {
         val delta = to - from
-        val samples = ceil(delta.length() / 0.4).toInt().coerceAtLeast(1)
-        for (i in 0..samples) {
-            val point = from + delta * (i.toDouble() / samples)
-            if (!level.hasChunkAt(BlockPos.containing(point.x, box.minY, point.z))) return false
-            val local = boxAt(point)
-            val support = AABB(local.minX, local.minY - 0.25, local.minZ, local.maxX, local.minY + floorAllowance, local.maxZ)
-            if (level.getBlockCollisions(boat, support).none { !it.isEmpty }) return false
+        val hull = boxAt(from)
+        val swept = hull.expandTowards(Vec3(delta.x, 0.0, delta.z))
+        fun crosses(x0: Double, z0: Double, x1: Double, z1: Double) =
+            sweptOverlap(hull.minX, hull.minZ, hull.maxX, hull.maxZ, delta, x0, z0, x1, z1)
+        // A diagonal can clip a dry tile for less than any fixed sampling interval.
+        for (x in floor(swept.minX).toInt()..floor(Math.nextDown(swept.maxX)).toInt()) {
+            for (z in floor(swept.minZ).toInt()..floor(Math.nextDown(swept.maxZ)).toInt()) {
+                if (crosses(x.toDouble(), z.toDouble(), x + 1.0, z + 1.0) && !hasIce(x, z)) return false
+            }
         }
-        val local = boxAt(from)
-        val hull = AABB(local.minX, local.minY + floorAllowance, local.minZ, local.maxX, local.maxY, local.maxZ)
-        val movement = Vec3(delta.x, 0.0, delta.z)
-        val collisions = level.getBlockCollisions(boat, hull.expandTowards(movement)).toList()
-        if (collisions.any { shape -> shape.toAabbs().any { it.intersects(hull) } }) return false
-        val resolved = Entity.collideBoundingBox(boat, movement, hull, level, collisions)
-        return abs(resolved.x - movement.x) < 1e-4 && abs(resolved.z - movement.z) < 1e-4
+        return level.getBlockCollisions(boat, swept).none { shape -> shape.toAabbs().any { block ->
+            block.minY < hull.maxY && block.maxY > hull.minY && crosses(block.minX, block.minZ, block.maxX, block.maxZ)
+        } }
     }
 
     /** Every block touched by the hull footprint must carry ice. */
@@ -126,16 +123,16 @@ class MinecraftTerrain(
     ): Boolean {
         val key = (x.toLong() shl 32) xor (z.toLong() and 0xffffffffL)
         return iceCache.getOrPut(key) {
-            val top = floor(box.minY + floorAllowance).toInt()
-            val bottom = floor(box.minY - 1.25).toInt()
-            for (y in top downTo bottom) {
-                val position = BlockPos(x, y, z)
-                if (!level.hasChunkAt(position)) continue
-                when (level.getBlockState(position).block) {
-                    Blocks.BLUE_ICE, Blocks.PACKED_ICE, Blocks.ICE -> return@getOrPut true
-                }
+            if (!level.hasChunk(x shr 4, z shr 4)) return@getOrPut false
+            // Vanilla ice blocks have full unit collision shapes. Test only floatBoat's
+            // hull-bottom contact slice; an ice block buried under another floor is not support.
+            val y = floor(box.minY - 0.001).toInt()
+            val top = y + 1.0
+            if (top <= box.minY - 0.001 || top > box.minY) return@getOrPut false
+            when (level.getBlockState(BlockPos(x, y, z)).block) {
+                Blocks.ICE, Blocks.PACKED_ICE, Blocks.BLUE_ICE, Blocks.FROSTED_ICE -> true
+                else -> false
             }
-            false
         }
     }
 

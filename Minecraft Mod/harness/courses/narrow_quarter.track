@@ -1,0 +1,15 @@
+# map cef00ee3f95f9aa1c1173a24eda875e58ec3efd67523bed57817653c6951d642
+start 0 0 0
+cubic 0 0 0 5.522 4.478 10 10 10
+row -1 -1 0 blue
+row 0 -1 1 blue
+row 1 -1 1 blue
+row 2 -1 1 blue
+row 3 -1 1 blue
+row 4 -1 2 blue
+row 5 0 3 blue
+row 6 1 4 blue
+row 7 1 5 blue
+row 8 2 9 blue
+row 9 4 10 blue
+row 10 5 10 blue

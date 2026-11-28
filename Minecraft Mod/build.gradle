@@ -43,8 +43,11 @@ dependencies {
 	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
+sourceSets.test.kotlin.srcDir("src/harness/kotlin")
+
 test {
 	useJUnitPlatform()
+	inputs.dir("harness/courses")
 
 }
 

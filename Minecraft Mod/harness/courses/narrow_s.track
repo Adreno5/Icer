@@ -1,0 +1,36 @@
+# map 75cb30ce2285c2282109999c5e1e6f8226260cfafef1541976133846849c78be
+start 0 0 0
+cubic 0 0 0 10 5 15 15 15
+cubic 15 15 25 15 30 20 30 30
+row -1 -1 0 blue
+row 0 -1 1 blue
+row 1 -1 1 blue
+row 2 -1 1 blue
+row 3 -1 1 blue
+row 4 -1 1 blue
+row 5 -1 1 blue
+row 6 -1 2 blue
+row 7 0 2 blue
+row 8 0 3 blue
+row 9 1 3 blue
+row 10 1 4 blue
+row 11 2 6 blue
+row 12 3 8 blue
+row 13 4 14 blue
+row 14 6 21 blue
+row 15 8 23 blue
+row 16 15 25 blue
+row 17 21 26 blue
+row 18 23 27 blue
+row 19 25 28 blue
+row 20 26 28 blue
+row 21 26 29 blue
+row 22 27 29 blue
+row 23 27 30 blue
+row 24 28 30 blue
+row 25 28 30 blue
+row 26 28 30 blue
+row 27 28 30 blue
+row 28 28 30 blue
+row 29 28 30 blue
+row 30 29 30 blue

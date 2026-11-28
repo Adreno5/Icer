@@ -1,0 +1,19 @@
+# map 9075bfe341cc887148fadfe0b904479e89233a57846fc94b639da438042a353c
+start 0 0 -90
+cubic 0 0 230 0 470 0 700 0
+row -8 -3 702 blue
+row -7 -5 704 blue
+row -6 -6 705 blue
+row -5 -7 706 blue
+row -4 -7 706 blue
+row -3 -8 707 blue
+row -2 -8 707 blue
+row -1 -8 707 blue
+row 0 -8 707 blue
+row 1 -8 707 blue
+row 2 -8 707 blue
+row 3 -7 706 blue
+row 4 -7 706 blue
+row 5 -6 705 blue
+row 6 -5 704 blue
+row 7 -3 702 blue

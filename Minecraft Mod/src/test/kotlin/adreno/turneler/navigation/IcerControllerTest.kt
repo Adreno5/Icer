@@ -5,204 +5,202 @@ import org.junit.jupiter.api.Test
 import kotlin.math.*
 
 class IcerControllerTest {
-    private fun open(friction: Double = 0.98) = object : NavigationEnvironment {
+    private fun open(f: Double = 0.98) = object : NavigationEnvironment {
         override fun iceBlock(x: Int, z: Int) = true
         override fun ice(position: Point2) = true
         override fun clear(from: Point2, to: Point2) = true
-        override fun friction(position: Point2) = friction
+        override fun friction(position: Point2) = f
     }
-
-    private fun line(length: Double = 1000.0, width: Double = 3.0) = IcerRoute(
-        BezierPath(CubicBezier(Point2.ZERO, Point2(0.0, length / 3.0),
-            Point2(0.0, length * 2.0 / 3.0), Point2(0.0, length))),
-        Point2.ZERO, doubleArrayOf(width), doubleArrayOf(0.98), true)
-
-    private fun bend(radius: Double = 18.0, width: Double = 3.0, approach: Double = 0.0,
-        paintedWidth: Double? = null): IcerRoute {
-        val start = Point2(0.0, approach)
-        val handle = radius * 4.0 / 3.0 * tan(PI / 8.0)
-        val curves = mutableListOf<CubicBezier>()
-        if (approach > 0.0) curves += CubicBezier(Point2.ZERO, Point2(0.0, approach / 3.0),
-            Point2(0.0, approach * 2.0 / 3.0), start)
-        curves += CubicBezier(start, start + Point2(0.0, handle),
-            start + Point2(radius - handle, radius), start + Point2(radius, radius))
-        return IcerRoute(BezierPath(curves), Point2.ZERO, doubleArrayOf(width), doubleArrayOf(0.98),
-            paintedHalfWidth = paintedWidth)
+    private fun line(a: Point2, b: Point2) = CubicBezier(a, a + (b - a) * (1.0 / 3), a + (b - a) * (2.0 / 3), b)
+    private fun straight(f: Double = 0.98, origin: Point2 = Point2.ZERO, width: Double = 1.5) = IcerRoute(
+        BezierPath(line(origin, origin + Point2(0.0, 1000.0))), origin, doubleArrayOf(width), doubleArrayOf(f), true)
+    private fun bend(f: Double = 0.98, approach: Double = 80.0): IcerRoute {
+        val a = Point2(0.0, approach); val r = 18.0; val h = r * 4 / 3 * tan(PI / 8)
+        return IcerRoute(BezierPath(listOf(line(Point2.ZERO, a), CubicBezier(a, a + Point2(0.0, h),
+            a + Point2(r - h, r), a + Point2(r, r)))), Point2.ZERO, doubleArrayOf(3.0), doubleArrayOf(f))
     }
+    private fun state(x: Double = 0.0, z: Double = 0.0, vx: Double = 0.0, vz: Double = 0.0,
+        yaw: Double = 0.0, omega: Double = 0.0) = BoatState(Point2(x, z), Point2(vx, vz), Math.toRadians(yaw), Math.toRadians(omega))
 
     @Test fun narrowStraightKeepsFullForwardThrustAtHighSpeedOnBothIceFrictions() {
-        val route = line(width = 1.5)
-        for (friction in listOf(0.98, 0.989)) {
-            val ice = open(friction)
-            val controller = IcerController()
-            var state = BoatState(Point2.ZERO, Point2.ZERO, 0.0, 0.0)
+        for (f in listOf(0.98, 0.989)) {
+            val route = straight(f); val env = open(f); val pilot = IcerController(); var boat = state()
             repeat(180) { tick ->
-                val measured = IcerPhysics.damp(state, friction)
-                val input = controller.next(measured, ice, route, tick = tick.toLong())
-                assertEquals(BoatInput(false, false, true, false), input, "F=$friction tick=$tick")
-                assertEquals(0.0, controller.brakingDemand)
-                state = IcerPhysics.moveAfterDamping(measured, input)
+                val measured = IcerPhysics.damp(boat, f)
+                val input = pilot.next(measured, env, route)
+                assertEquals(BoatInput.steer(0, forward = true), input, "F=$f tick=$tick")
+                boat = IcerPhysics.moveAfterDamping(measured, input)
             }
-            assertTrue(state.speed > if (friction == 0.98) 1.9 else 3.0, "F=$friction speed=${state.speed}")
+            assertTrue(boat.speed > if (f == 0.98) 1.9 else 3.0)
         }
     }
 
-    @Test fun bendsOutsideTheCoastingWindowDoNotSuppressStraightThrust() {
-        val route = bend(approach = 80.0)
-        val state = BoatState(Point2.ZERO, Point2(0.0, 1.5), 0.0, 0.0)
-        val controller = IcerController()
-        val input = controller.next(state, open(), route)
-        assertEquals(0.0, controller.brakingDemand)
-        assertTrue(input.forward)
-        // Blue ice's longer drag tail reaches the same future corner sooner.
-        controller.next(state, open(0.989), route)
-        assertTrue(controller.brakingDemand!! > 0.0)
+    @Test fun backwardSpeedEnvelopeUsesTheRemainingWCircleAndDragExactlyOnce() {
+        val ice = bend().guidance; val blue = bend(0.989).guidance
+        val i = ice.k.indices.first { it < ice.k.lastIndex && ice.k[it] == 0.0 && ice.k[it+1] == 0.0 }
+        val next = ice.limit[i+1]
+        assertEquals(next + 2 * ice.spacing * (IcerPhysics.FORWARD + (1 - 0.98) * sqrt(next)), ice.limit[i], 1e-12)
+        assertTrue(ice.limit[i] > blue.limit[i], "more passive drag permits a faster approach")
+        assertTrue(ice.limit[i] > ice.limit.last())
+        assertTrue(straight().guidance.limit.all { it == Double.POSITIVE_INFINITY })
+        for (j in ice.k.indices) assertTrue(abs(ice.k[j]) * ice.limit[j] <= IcerPhysics.FORWARD + 1e-12)
     }
 
-    @Test fun brakingSubtractsTheNaturalDragInsteadOfApplyingItTwice() {
-        val route = bend()
-        val state = BoatState(Point2.ZERO, Point2(0.0, 0.8), 0.0, 0.0)
-        val iceController = IcerController()
-        val blueController = IcerController()
-        iceController.next(state, open(), route)
-        blueController.next(state, open(0.989), route)
-        val iceBrake = iceController.brakingDemand!!
-        val blueBrake = blueController.brakingDemand!!
-        assertTrue(iceBrake in 0.0..0.9 && blueBrake in 0.0..0.9)
-        assertEquals(0.8 * (0.989 - 0.98) / 0.08, blueBrake - iceBrake, 1e-9,
-            "the same near corner needs the same net deceleration; blue ice contributes less drag")
+    @Test fun farBendDoesNotSuppressStraightThrustAndProfileSamplesDoNotCreateNaN() {
+        val route = bend(approach = 240.0); val measured = state(vz = 1.5)
+        assertEquals(BoatInput.steer(0, forward = true), IcerController().next(measured, open(), route))
+        val p = straight().guidance; val a = doubleArrayOf(4.0, Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY)
+        assertEquals(4.0, p.sample(a, -2.0)); assertEquals(Double.POSITIVE_INFINITY, p.sample(a, p.spacing / 2))
+        assertEquals(Double.POSITIVE_INFINITY, p.sample(a, 400.0))
     }
 
-    @Test fun averagingAPathologicalCurvatureSpikeCannotReverseTheRequestedSide() {
-        val path = BezierPath(CubicBezier(Point2.ZERO, Point2(0.0, 0.01),
-            Point2(5.0, 8.0), Point2(12.0, 8.0)))
-        val route = IcerRoute(path, Point2.ZERO, doubleArrayOf(3.0), doubleArrayOf(0.98))
-        val controller = IcerController()
-        controller.next(BoatState(Point2.ZERO, Point2(0.0, 0.6), 0.0, 0.0), open(), route)
-        val decision = controller.decision!!
-        assertTrue(route.curvature(0.0) < -1.0)
-        assertTrue(decision.steeringCurvature < 0.0)
-        assertTrue(decision.requestedSide < 0.0, "$decision")
-        assertTrue(decision.steeringSide < 0.0, "$decision")
-    }
-
-    @Test fun wideMeasuredIceStrengthensFeedbackInsteadOfAllowingLongSidewaysDrift() {
-        val state = BoatState(Point2(2.0, 5.0), Point2(0.2, 0.5), 0.0, 0.0)
-        val controller = IcerController()
-        controller.next(state, open(), line(width = 3.0))
-        val narrowSide = controller.decision!!.requestedSide
-        controller.next(state, open(), line(width = 9.0))
-        val wideSide = controller.decision!!.requestedSide
-        assertTrue(narrowSide > 0.0)
-        assertTrue(wideSide > narrowSide, "wide=$wideSide narrow=$narrowSide")
-    }
-
-    @Test fun yawTracksABoundedRateWithNeutralTicksAndPredictiveCounterSteering() {
-        val controller = IcerController()
-        assertEquals(0, controller.turnCommand(0.0, 0.7, 2.0, 0.0, 0.0))
-        assertEquals(-1, controller.turnCommand(0.0, 7.0, 2.0, 0.0, 0.0))
-        assertEquals(1, controller.turnCommand(0.0, -7.0, -2.0, 0.0, 0.0))
-        assertEquals(1, controller.turnCommand(179.0, 0.0, -171.0, 0.0, 0.0))
-        val route = bend(radius = 3.0)
-        val state = BoatState(Point2.ZERO, Point2(0.0, 2.0), 0.0, 0.0)
-        controller.next(state, open(), route)
-        val forwardRate = controller.decision!!.referenceRate
-        controller.next(state.copy(velocity = state.velocity * -1.0), open(), route)
-        val reverseRate = controller.decision!!.referenceRate
-        assertEquals(-5.0, Math.toDegrees(forwardRate), 1e-9)
-        assertTrue(reverseRate > 0.0, "backwards motion must reverse the route reference rate")
-        assertTrue(Math.toDegrees(reverseRate) <= 5.0)
-    }
-
-    @Test fun turnForecastUsesTheFirstAlreadyDampedYawRateWithoutRoundingYawTooEarly() {
-        val settings = IcerSettings(mapOf("forecast_min" to 1.0, "forecast_angle" to 5.0))
-        val route = line()
-        val controller = IcerController()
-        val state = BoatState(Point2.ZERO, Point2.ZERO, Math.toRadians(20.0), Math.toRadians(0.75))
-        controller.next(state, open(), route, settings)
-        // A 2 degree error requests only .4 deg/tick: .75 is inside the neutral rate zone.
-        val yaw = Math.toRadians((20.0f + 0.75f).toDouble())
-        val firstSide = 0.04 * IcerPhysics.facing(yaw).dot(Point2(-1.0, 0.0))
-        val duty = controller.cumulativeTurnDuty(state, 0.98, Math.toRadians(22.0), 0.0,
-            0.0, Point2(-1.0, 0.0), firstSide * 0.5)
-        assertEquals(0.5, duty, 1e-12)
-    }
-
-    @Test fun previewProgressDoesNotRetreatWhenTheBoatMovesBackOnTheSameRoute() {
-        val route = bend()
-        val controller = IcerController()
-        val ice = open()
-        fun state(s: Double): BoatState {
-            val tangent = route.tangent(s)
-            return BoatState(route.point(s), tangent * 0.4, atan2(-tangent.x, tangent.z), 0.0)
+    @Test fun bankCountersMeasuredSpinWithoutDoubleDampingIncludingNeutralSteering() {
+        val route = straight(); val pilot = IcerController()
+        for (w in listOf(-7.0, 0.0, 7.0)) {
+            val boat = state(z = 15.0, vz = 1.0, omega = w)
+            val input = pilot.next(boat, open(), route)
+            assertEquals(BoatInput.steer(-sign(w).toInt(), forward = true), input)
+            val d = pilot.decision!!
+            assertEquals(w - sign(w), d.firstYaw, 1e-12)
+            assertEquals(Math.toDegrees(IcerPhysics.moveAfterDamping(boat, input).yaw), d.firstYaw, 1e-12)
         }
-        controller.next(state(10.0), ice, route)
-        val ahead = controller.decision!!.targetProgress
-        controller.next(state(3.0), ice, route)
-        assertTrue(controller.decision!!.targetProgress >= ahead)
-        assertEquals(3.0, controller.decision!!.progress, 1e-5)
     }
 
-    @Test fun coastingStillSteersTowardTheBestForwardThrustHeading() {
-        val controller = IcerController()
-        val input = controller.next(BoatState(Point2.ZERO, Point2(0.0, 0.3), 0.0, Math.toRadians(1.5)),
-            open(), bend(radius = 3.0, width = 1.2, approach = 5.0))
-        val decision = controller.decision!!
-        assertFalse(decision.useW)
-        assertFalse(input.forward)
-        val forwardYaw = asin((decision.steeringSide / 0.04).coerceIn(-1.0, 1.0))
-        assertTrue(abs(decision.targetYaw - forwardYaw) > 0.1, "$decision")
-        assertTrue(input.left, "coasting must retain heading feedback")
+    @Test fun curvatureSpikeKeepsItsSideAndCannotNaNTheSolve() {
+        val path = BezierPath(CubicBezier(Point2.ZERO, Point2(0.0, 0.01), Point2(5.0, 8.0), Point2(12.0, 8.0)))
+        val route = IcerRoute(path, path.start, doubleArrayOf(3.0), doubleArrayOf(0.98))
+        assertTrue(route.guidance.k.first() < -1.0)
+        val pilot = IcerController(); val keys = pilot.next(state(vz = 0.6), open(), route)
+        val d = pilot.decision!!
+        assertTrue(d.referenceRate < 0.0 && d.loss.isFinite())
+        // A brief S while establishing the bank can push away from the bend. Measure the
+        // resulting world momentum over the actual response window, rather than one rudder sign.
+        var boat = IcerPhysics.moveAfterDamping(state(vz = 0.6), keys)
+        repeat(d.horizon - 1) {
+            val measured = IcerPhysics.damp(boat, 0.98)
+            boat = IcerPhysics.moveAfterDamping(measured, pilot.next(measured, open(), route))
+        }
+        assertTrue(boat.velocity.dot(route.tangent(0.0).normal()) < 0.0 && boat.position.x > 0.0,
+            "did not redirect momentum into the bend: $boat, first $d")
     }
 
-    @Test fun reversePulsesReleaseOncePerRealTickPeriodWithoutCancellingSteering() {
-        for (slow in listOf(true, false)) {
-            val controller = IcerController()
-            val route = bend(radius = 3.0, width = 1.2, approach = if (slow) 0.0 else 20.0)
-            val state = BoatState(Point2.ZERO, Point2(0.0, if (slow) 0.3 else 1.0),
-                Math.toRadians(if (slow) 5.0 else 0.0), Math.toRadians(1.5))
-            val period = if (slow) 10 else 5
-            val inputs = (0 until 20).map { tick -> controller.next(state, open(), route, tick = tick.toLong()) }
-            for ((tick, input) in inputs.withIndex()) {
-                assertFalse(input.forward, "tick=$tick $input")
-                assertEquals(tick % period != period - 1, input.backward, "slow=$slow tick=$tick $input")
-                assertTrue(input.left || input.right, "S release must retain A/D at tick=$tick")
+    @Test fun mirroredLateralPositionAndSlipYieldMirroredCorrectionEvenOnWideIce() {
+        val pilot = IcerController(); val route = straight(width = 9.0)
+        fun ride(sign: Double): Double {
+            var boat = state(x = 2 * sign, z = 15.0, vx = 0.2 * sign, vz = 0.5)
+            val first = pilot.next(boat, open(), route)
+            assertEquals(BoatInput.steer(sign.toInt(), forward = true), first)
+            repeat(40) {
+                val m = IcerPhysics.damp(boat, 0.98); boat = IcerPhysics.moveAfterDamping(m, pilot.next(m, open(), route))
             }
-            // A worker replacing the route must not restart the reverse pulse clock.
-            val refreshed = bend(radius = 3.0, width = 1.2, approach = if (slow) 0.0 else 20.0)
-            assertFalse(controller.next(state, open(), refreshed, tick = 29L).backward)
+            return boat.position.x
+        }
+        val right = ride(1.0); val left = ride(-1.0)
+        assertTrue(abs(right) < 2.0 && abs(left) < 2.0, "$left / $right")
+        assertEquals(-left, right, 0.02)
+    }
+
+    @Test fun firstImpulseIsTheActualKeyAndReverseIsNotReleasedOnAClock() {
+        val boat = state(z = 15.0, vz = 1.5, yaw = 180.0); val pilot = IcerController(); val env = open()
+        var route = straight(); val first = pilot.next(boat, env, route)
+        assertTrue(first.backward && (first.left || first.right), "$first")
+        repeat(24) { i ->
+            if (i == 11) route = straight()
+            if (i == 18) pilot.reset()
+            assertEquals(first, pilot.next(boat, env, route), "repeat $i")
+            val d = pilot.decision!!
+            assertEquals(IcerPhysics.thrust(first).toDouble(), d.firstImpulse)
+            assertTrue(d.frontImpulse in -IcerPhysics.REVERSE..IcerPhysics.FORWARD)
+            assertTrue(d.backImpulse in -IcerPhysics.REVERSE..IcerPhysics.FORWARD)
         }
     }
 
-    @Test fun paintedCoastBrakingSuppressesReverseButKeepsMeasuredYawFeedback() {
-        val state = BoatState(Point2.ZERO, Point2(0.0, 0.5), 0.0, Math.toRadians(1.5))
-        val controller = IcerController()
-        val painted = controller.next(state, open(), bend(radius = 3.0, width = 1.2,
-            approach = 10.0, paintedWidth = 1.0))
-        assertTrue(controller.decision!!.coastBrake)
-        assertEquals(BoatInput(true, false, false, false), painted)
-        val unpainted = controller.next(state, open(), bend(radius = 3.0, width = 1.2, approach = 10.0))
-        assertFalse(controller.decision!!.coastBrake)
-        assertTrue(unpainted.backward)
-        assertTrue(unpainted.left)
-        val moved = IcerPhysics.moveAfterDamping(state, painted)
-        assertEquals(0.005f.toDouble(), moved.acceleration.length(), 5e-7,
-            "releasing S while steering still produces vanilla bare-turn thrust")
+    @Test fun terminalEdgeTravelIsChargedExactlyOnceAtTheResidualRate() {
+        val boat = state(omega = 8.0)
+        for (natural in listOf(listOf(8.25), listOf(8.0, 0.0), listOf(8.0, 0.0, 12.0, 5.0))) {
+            // Only a released first tick is safe. This selects the neutral bank; zero future
+            // thrust solves all translation residuals exactly. Only terminal spin has a loss.
+            val ref = natural.map { rate -> IcerGuidance.Frame(Point2.ZERO, Point2(0.0,1.0), 0.98,
+                0.0, rate, 0.0, 0.0, 1.0, 1.0) }
+            val d = IcerGuidance.decide(boat, IcerGuidance.Reference(ref, 0.0)) { it == BoatInput.RELEASED }!!
+            assertEquals(0, d.bank)
+            var rate = 8.0
+            for (i in 1 until natural.size) {
+                rate *= 0.98
+                val error = natural[i] - rate
+                rate += if (error >= 0.5) 1 else if (error <= -0.5) -1 else 0
+            }
+            val degrees = (rate - natural.last()).pow(2) / (2 * IcerPhysics.YAW_STEP)
+            val arc = IcerRoute.HULL_HALF_WIDTH * Math.toRadians(degrees)
+            assertEquals(arc*arc, d.loss, 1e-14, "rates=$natural, terminal=$rate")
+        }
     }
 
-    @Test fun newFeedbackAndRateParametersReachTheController() {
-        val controller = IcerController()
-        val ice = open()
-        val state = BoatState(Point2(2.0, 5.0), Point2(0.2, 0.5), 0.0, 0.0)
-        val route = line(width = 9.0)
-        controller.next(state, ice, route)
-        val defaultSide = controller.decision!!.requestedSide
-        controller.next(state, ice, route, IcerSettings(mapOf("free_feedback_width" to 1.0)))
-        assertTrue(controller.decision!!.requestedSide > defaultSide)
-        controller.next(state, ice, route, IcerSettings(mapOf("rate_deadzone" to 2.0)))
-        assertEquals(0, controller.turnCommand(0.0, 0.0, 5.0, 0.0, 0.0))
-        controller.next(state.copy(position = Point2.ZERO, velocity = Point2(0.0, 2.0)), ice,
-            bend(radius = 3.0), IcerSettings(mapOf("reference_rate_limit" to 2.5)))
-        assertEquals(-2.5, Math.toDegrees(controller.decision!!.referenceRate), 1e-9)
+    @Test fun secondAndThirdBasisAreConstrainedAtTheActualBoxMinimum() {
+        val result = DoubleArray(2)
+        // Unconstrained minimum (2,-1); simply clipping gives (1,0), but the active edge solves b=0.2.
+        IcerGuidance.fitBox(4.0, 3.0, 2.5, 5.0, 3.5, 0.0, 1.0, result)
+        assertArrayEquals(doubleArrayOf(1.0, 0.2), result, 1e-12)
+        IcerGuidance.fitBox(4.0, 0.5, 2.0, 1.25, 1.125, 0.0, 1.0, result)
+        assertArrayEquals(doubleArrayOf(0.25, 0.5), result, 1e-12)
+        IcerGuidance.fitBox(1.0, 1.0, 1.0, 0.7, 0.7, 0.0, 1.0, result)
+        assertEquals(0.7, result.sum(), 1e-12)
+    }
+
+    @Test fun safeFirstMotionBeatsLowerCostAndIsCheckedOncePerPhysicalKey() {
+        val route = straight(); val boat = state(vz = 0.8); val seen = mutableSetOf<BoatInput>()
+        val d = IcerGuidance.decide(route.guidance, boat, route.project(boat.position), 0.98) { input ->
+            assertTrue(seen.add(input), "duplicate hull sweep $input"); input == BoatInput.steer(0, reverse = true)
+        }!!
+        assertEquals(BoatInput.steer(0, reverse = true), d.keys); assertEquals(9, seen.size)
+        assertNull(IcerGuidance.decide(route.guidance, boat, route.project(boat.position), 0.98) { false })
+    }
+
+    @Test fun clippedPreviewIsAVisibleRoutePointNotTheGoalOfTheForceFit() {
+        val route = bend(approach = 3.0); val boat = state(vz = 1.1); val env = open(); val pilot = IcerController()
+        val keys = pilot.next(boat, env, route); val far = pilot.target!!
+        val obstructed = object : NavigationEnvironment by env {
+            override fun clear(from: Point2, to: Point2) = (to - from).length() < 6.0
+        }
+        assertEquals(keys, pilot.next(boat, obstructed, route))
+        val mark = pilot.target!!; assertTrue((mark - boat.position).length() < 6.0); assertNotEquals(far, mark)
+        val foot = route.project(mark); assertTrue(foot.distance < 1e-6)
+        assertTrue((foot.tangent - pilot.targetTangent!!).length() < 1e-6)
+    }
+
+    @Test fun liveFootStaysOnItsBranchAcrossACrossingUntilExplicitReanchor() {
+        val points = listOf(Point2(0.0, -20.0), Point2(0.0, 20.0), Point2(-20.0, 20.0),
+            Point2(-20.0, 0.0), Point2(20.0, 0.0))
+        fun crossing() = IcerRoute(BezierPath(points.zipWithNext(::line)), points.first(), doubleArrayOf(3.0), doubleArrayOf(0.98))
+        val route = crossing(); val pilot = IcerController(); val env = open()
+        val start = state(z = -1.0); val crossed = state(x = 0.3, z = 0.05)
+        val later = route.project(crossed.position).s
+        assertTrue(later > 90, "the other arm really is globally closer")
+        val hint = route.project(start.position).s
+        assertEquals(hint, route.trackProjection(crossed.position,hint,0.0).s)
+        assertEquals(hint + 0.1, route.trackProjection(crossed.position,hint,0.05).s, 1e-10)
+        // Even an interval spanning the other arm cannot search past the first local minimum.
+        assertEquals(20.05, route.trackProjection(crossed.position,hint,route.length).s, 1e-9)
+        pilot.next(start, env, route)
+        for (boat in listOf(crossed, crossed.copy(velocity = Point2(30.0, 0.0)), state(x = 0.3, z = 0.4))) {
+            pilot.next(boat, env, route)
+            assertTrue(pilot.decision!!.referenceS in 20.0..50.0, "same route must follow its first arm")
+        }
+        pilot.next(crossed, env, crossing())
+        assertTrue(pilot.decision!!.referenceS > later, "a replacement anchors globally")
+        pilot.next(start, env, route); pilot.reset(); pilot.next(crossed, env, route)
+        assertTrue(pilot.decision!!.referenceS > later, "reset explicitly permits a new branch")
+        assertEquals(later, route.project(crossed.position, 20.0).s, "manual nearest remains global")
+    }
+
+    @Test fun routeReplacementAndBackwardCorrectionReanchorToTheObservedPosition() {
+        val route = straight(); val pilot = IcerController(); val env = open()
+        pilot.next(state(z = 120.0, vz = 0.4), env, route); val previous = pilot.target!!.z
+        val corrected = state(z = 3.0, vz = 0.4)
+        val input = pilot.next(corrected, env, route); assertEquals(previous, pilot.target!!.z)
+        assertTrue(pilot.decision!!.referenceS < previous, "held UI marker must not set the control reference")
+        val new = IcerController(); assertEquals(input, new.next(corrected, env, straight()))
+        assertEquals(new.decision, pilot.decision)
+        pilot.next(corrected, env, straight()); assertEquals(new.target, pilot.target)
     }
 }

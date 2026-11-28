@@ -6,8 +6,8 @@ and a browser sandbox for the same controller.
 
 Ice boats have no lateral grip — every turn is a drift. Icer is built around that fact instead of a
 "car with a steering angle" model: a local cubic Bezier centre line through ice that supports the whole
-hull, plus a measured per-tick W/A/S/D controller that shares one thrust budget between curvature
-acceleration and yaw-rate counter-steering. There is no fixed maximum or target speed.
+hull, plus a per-tick controller that predicts yaw inertia and shares the available thrust between
+acceleration along the route and redirection of momentum. Speed is derived, not configured.
 
 [中文说明 / Chinese README](README_ZH.md)
 
@@ -31,12 +31,13 @@ Behaviour, in short:
 - One autopilot traces a local centre line through ice supporting the entire 1.375-block hull; there are
   no modes and no external model service.
 - A daemon worker scans terrain and fits connected cubic Bezier segments; routes are aligned and
-  pointwise-averaged over the last 20 actual ticks before publishing. Fully contributed points become a
+  pointwise-averaged over the configured history of actual boat ticks before publishing. Fully contributed points become a
   stable prefix; refreshes keep that prefix and replace only the unsteady tail, re-validated against
   full-hull ice and swept collisions.
 - The controller reads post-damping measured velocity and yaw rate every tick and applies simultaneous
-  W/A/S/D. It picks ice-safe preview points, anticipates bends inside a coasting window, subtracts
-  natural ice drag from the braking thrust it needs, and counter-steers residual rotation.
+  W/A/S/D. It builds a curvature- and drag-limited speed profile, compares reachable steering
+  durations, fits bounded thrust to the reference, and executes only the first swept-safe input
+  whenever one is feasible. No map names, drawing-layer types, duty quotas or reverse timers enter the solve.
 - A green world line shows the route, a white point and amber arrow show the current target, and a
   compact overlay shows status, speed and the actual keys. Route drawing and overlay position are
   configurable; settings persist in `config/turneler.json`.
@@ -69,11 +70,9 @@ stay free of `net.minecraft.*` imports — world access goes through `Navigation
 
 ## `Agents/skills/` — the portable knowledge
 
-- **`icer`** — the algorithm specification as a standalone document: state and coordinate conventions,
-  real per-tick dynamics, preview-point selection, thrust direction from curvature and slip, cumulative
-  W accounting over intermediate bow angles, bend pre-braking, yaw-rate counter-steering and the WASD
-  decision. Explicitly not a trajectory search, MPPI or a car model; coefficients are meant to be
-  re-validated on the target track.
+- **`icer`** — the standalone specification for the spatial speed envelope, hull tracking corridor,
+  angular response and constrained thrust solve. The editable browser implementation is
+  [`Website/icer-guidance.js`](Website/icer-guidance.js); `node Website/test-guidance.cjs` checks it without a browser.
 - **`Minecraft26.2-IceBoat-Physics_Engineer`** — the engineering protocol for any 26.2 boat dynamics
   model, predictor, controller, planner or simulator, with the complete vanilla boat model (tick order,
   damping, control inputs, friction table) and the slip-angle/rotation-memory maths a naive steering
@@ -89,7 +88,7 @@ dropped into an agent's skill directory and loaded when boat physics work comes 
 - paint tiles (blue ice, packed ice, normal ice) and place the boat,
 - run the controller and step or replay the resulting key sequence (0.25×–8×),
 - inspect the working: velocity decomposition, boat/sideways stopping distance, target vs. actual
-  thrust, the cumulative-W solver, candidate solutions and search convergence, route projection and
+  thrust, the predicted response, actual input candidates and their costs, route projection and
   lateral error, Bezier axis vs. ice sampling, contact block and friction, damping and velocity update,
   key-release glide prediction,
 - import and export the track as JSON.

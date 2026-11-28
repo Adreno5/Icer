@@ -46,15 +46,11 @@ block-ID exception for that non-ice case.
 
 ## Current behavior: local centre line and tick feedback
 
-`IcerPathGenerator` walks supported ice terrain in the direction of travel and probes the
-left and right ice margins to centre each step. It filters the small changes caused by block
-edge sampling, then fits cubic Bezier segments through anchors farther apart than the trace
-steps. Each fit stays close to the measured centres according to the available ice margin,
-and every beam chord and fitted curve is checked with a swept boat collision box. A trace
-cut short at three-block steps is retried at 1.5-block steps; narrow bends also fall back
-to closer anchors and less filtering. The route is local and has no knowledge of checkpoint order;
-forks follow the current heading and the previous line. A worker refreshes the route whenever
-its last result arrives, while `IcerController` reads the measured boat state every tick.
+`IcerPathGenerator` explores connected, full-hull, collision-clear cross sections. It first tries a single forward trace,
+then the configured finer stride and beam if needed. It fits connected cubics through measured stations, adding anchors
+and shortening handles when the corridor requires it, and rejects unsweepable fits. Stride, beam, lateral probe range
+and route horizon bound the amount of search, not the controller's speed or throttle. The worker has no checkpoint or
+map-name input. `IcerController` reads the measured boat state every tick while the worker refreshes the route.
 
 Before publishing, `IcerRouteAverager` computes pointwise arithmetic means over a real 20-tick
 window (configurable with `history_ticks`, 1 disables it). `BoatPilot` records the raw route in use
@@ -64,8 +60,8 @@ only the preceding 19 ticks contribute history. Entries expire by tick number, n
 Disabling, dismounting, teleporting, blocked movement and tuning/horizon changes clear the history.
 
 Historical routes are projected onto the fresh route's starting position and sampled at equal
-forward arc distances. Routes facing the opposite direction or beyond the existing route-agreement
-distance are excluded. Samples past an old horizon's endpoint contribute nothing, rather than being
+forward arc distances. Opposing tangents, offsets outside the measured common hull corridor and
+connectors across a divider are excluded. Samples past an old horizon's endpoint contribute nothing, rather than being
 clamped to the endpoint. Non-ice historical points are excluded. For each point the averager counts
 distinct contributing ticks in this window. A full window makes the point stable; connected cubics
 between stable points form a frozen prefix. Later worker results retain these points and handles
@@ -85,99 +81,14 @@ Width/friction is measured again from current terrain, including along frozen ge
 contains already averaged curves, which would introduce recursive lag. The average sample interval is
 `history_spacing` (default 1 block). Setting `history_ticks` to 1 disables both averaging and freezing.
 
-`MinecraftTerrain.ice(position)` checks every block touched by the 1.375-block hull footprint;
-The autopilot uses this full-hull gate. A one-block ice rail or a dry marking under part of the
-hull is rejected. Candidate chords and fitted curves sample the hull every quarter block;
-shortcut lines sample at intervals no greater than half a block. `clear(from, to)` sweeps the
-boat above its ground-contact slice, so low decoration that does not touch the hull can be
-passable while a solid obstruction cuts the route. The terrain samples remain discrete checks.
+## Measured-tick guidance
 
-The controller projects onto that line with control-box lower bounds, polyline seeds and a
-bounded Newton solve. Icer's arc tables sample each cubic at eight points per control-polygon
-block, bounded to 16..4000 samples. Its preview scans tangent changes, then tests the full
-hull from the current boat position to the proposed point; seven bisections retreat from an
-unsafe shortcut. The current route generator has no painted brush width, so the preview uses
-the measured ice width. Target progress stays monotonic on each route.
+Route distances are blocks, velocities are blocks/tick, curvature is signed radians/block; the turn actuator uses degrees/tick².
 
-Icer has no maximum or target speed. A straight requests +0.04 tangential thrust even when
-narrow. The bend preview covers the longer of the strong-thrust braking distance and the
-natural-drag tail, plus eight ticks of travel. Only corners within their approximate coasting
-window contribute required net deceleration. Their lateral budget retains a nonzero narrow-hull
-allowance and accounts for curvature changes and reversals. Braking demand is
-`B = clamp((0.04 + required - speed*(1-F))/0.08, 0, 1)` when required is positive, otherwise zero.
-Thus `a_parallel = 0.04*(1-2B)` subtracts the drag already provided by ice; it does not apply the
-same net braking twice. The local corner speed used to estimate coasting distance is not a
-cruise target. Current friction and total speed approximate drag; future friction is not forecast.
+- **Progress.** First acquisition, route replacement and explicit reset use the global nearest foot. On the same route, walk from the previous foot no farther than twice the observed displacement in either arc direction. Stop at the first local minimum and refine inside its winning interval. A stationary boat keeps its foot; reversing may decrease progress. Global geometry queries and the rendering marker do not advance tracking.
+- **Speed envelope.** Sample signed cubic curvature and contact retention at most one hull radius apart. The squared-speed limit is `W / |κ|` (unlimited on a straight). At an increase or reversal of required side thrust, integrate the available lateral W component over the discrete rest-to-rest yaw manoeuvre. Work backwards: reserve `min(W, |κ| v²)` for lateral thrust. Braking cannot exceed either the remaining W circle or the backwards component the bow has had time to develop; passive drag `(1−F)v` is added once. A finish plane on continuing ice does not request a stop.
+- **Reference and banks.** Advance a reachable reference under the envelope. Frame zero consumes measured, already-damped world velocity and spin; later frames damp once. Subtract free world drift. Probe the hull-safe tube up to one hull radius on each side, using swept contact and collision. Unequal margins give a finite offset toward the wider side; the narrower margin sets normal-error weight. The window is the discrete rest-to-rest half-turn time (27 ticks with the vanilla actuator), shortened at the route end. Enumerate neutral and each signed integer steering duration; after the hold, steer toward the reference rate.
+- **Thrust fit.** Each rotated bow contributes to one of three unit responses: this tick, the rest of the first half, the second half. The normal equations account for both position and one-tick velocity residuals, so sitting beside a returning bend does not satisfy the reference. Fix the first impulse to release/bare turn, W or S. Solve the two remaining amplitudes in `[-S,W]` by the interior stationary point and four constrained edges; absent columns of a one- or two-frame window are zero. For each bank, **only on the last frame**, add the squared hull-edge distance needed to arrest excess spin: `arc = halfWidth × (rate − referenceRate)² / (2 × yawStep × (180/π))`; `arc²` goes into the constant term, not the normal matrix or the thrust bounds. At the terminal frame, the remaining relative yaw rate is converted into hull-edge arc length using the available counter-steering acceleration; its square accounts for spin that would outlive the window. Only the first physical key set is applied.
+- **Live safety.** Require a finite, connected route with positive arc remaining and sweep the current hull to its projected foot. Validate the line through `min(length, max(referenceEnd, s + reach))`, where `reach` is the largest displacement among the nine actual next key states. The first move must also pass its own full-hull sweep, even beyond a route endpoint or sideways off the line. All candidates blocked, an invalidated connector/arc or an exhausted route clears the target and inhibits W. Releasing the keys cannot cancel existing momentum. A clipped or held display point is not a control goal.
 
-The controller averages the current and eight future clamped curvatures, then blends preview
-tangency before combining unsaturated curvature, position error and sideways velocity. It never
-clips current curvature thrust and then adds a potentially opposite preview correction. Feedback
-time uses at most three blocks of measured half-width (four with a painted geometric width),
-and wide measured ice increases position feedback. Shortcuts probe current and four future
-normals only within the target/yaw response range, subtracting inward stopping distance. Near
-measured ice edges, lateral thrust has priority; elsewhere requests share one 0.04 thrust circle.
-The live generator supplies measured widths, not painted brush widths; the optional painted
-route branch retains the specification's preview and coast-braking behavior.
-
-The desired W heading is compared with coasting and weak 0.005 S, but remains the steering
-target regardless of which thrust action wins. The route reference yaw rate uses signed along-line
-velocity and is bounded to +/-5 degrees/tick. Yaw error requests a rate correction bounded by
-response time and a stopping-angle square-root bound; A/D track that rate with a +/-0.8 degree/tick
-neutral zone. Both real steering and the cumulative forecast use this same rule. The forecast
-adds each intermediate post-turn bow's useful W impulse over up to 28 ticks by default before
-assigning pulsed W. A braking conflict reduces W duty; there is no forced W launch or key quota.
-
-S is pulsed by the actual control-tick number, independent of route refreshes: one release
-every five ticks, or every ten ticks at speeds up to 0.55. A painted route can suppress S at
-low speed with low edge risk, small yaw error and low spin. All these states retain A/D feedback.
-An S-release tick with A/D therefore still has vanilla's +0.005 bare-turn thrust; it is not
-zero-thrust passive coasting. The missing/blocked-route spin fallback retains A/D plus S.
-
-The client hook runs *after* vanilla drag, so the first forecast step uses measured velocity
-and `deltaRotation` without damping again. Subsequent forecast yaw rates damp once per tick.
-Float yaw updates add the float angular rate and steering acceleration before adding to yaw,
-matching the physical step's rounding order. `IcerPhysics` mirrors float yaw/rate and the Minecraft
-sine table; the live controller re-reads the measured boat on the next tick. The preview, binary
-safe-distance search and braking request are heuristics, not continuous collision or stopping proofs.
-The monotonic target can outlive a shorter new preview on the same route; projection progress
-remains the current nearest point, with previous progress used only to resolve equal-distance ties.
-If the line is missing, too short, or blocked,
-it drops forward thrust and counters any remaining yaw rate with A/D plus S; the HUD names
-the scan failure and shows the keys. The route gizmo is drawn from `renderGizmos()`, where the
-client renderer calls it, rather than from the input hook. The current preview P is a larger
-filled white circle; its amber PV arrow starts at P and follows the route tangent there.
-Water, vertical motion, entities and server corrections remain outside this
-horizontal model. `IcerTest` covers centre-line fit, a quarter turn, quantized wide ice,
-narrow winding lines, strict hull support, preview tangency, yaw counter-steering,
-pre-bend braking, intermediate W impulse, float tick order, closed-loop feedback,
-stationary starts and invalidation when the ice changes.
-
-`IcerControllerTest` also pins unsaturated spike recovery, coasting windows, natural-drag
-compensation, unbounded narrow-straight acceleration, neutral yaw ticks, signed rate bounds,
-stable W headings during coasting, S-release timing and continued steering during painted coast
-braking. `IcerRegressionTest` checks discrete keys on three tile tracks at both 0.98 and 0.989,
-including full-hull and centre support, endpoint progress/distance/plane crossing, maximum/RMS
-lateral error, total turn, A/D changes and adjacent counter-turns. It writes `build/icer-regression.csv`.
-W/S shares divide by the total number of held keys (W+D counts twice), while duties divide by
-executed ticks. Aggregate W share above 60% and S share below 20% are regression targets; full-hull
-support and completing each track take priority. Track ice continues past the finish checkpoint:
-ending control does not guarantee a stationary boat.
-
-## Configurable heuristics and fixed physics
-
-`IcerSettings` captures bounded, immutable parameter snapshots. `IcerParameter` defines the same defaults,
-ranges and descriptions for the runtime, settings UI and JSON configuration. Route generation and tick
-feedback both consume these snapshots; changing tuning or horizon cancels the pending result, clears
-the old route and re-anchors from measured state. Controller defaults follow the Icer specification;
-the spatial fitter's fallback ladder and 20-tick temporal averaging stage are preserved. Existing
-values of retained keys survive migration; restoring defaults adopts the new coefficients. Obsolete
-narrow-speed braking, yaw-angle deadzone and forced-launch keys are omitted from UI and saved JSON.
-
-User tuning covers scanning, scoring, smoothing, preview, braking, lateral feedback, yaw control and
-solver precision. Vanilla 0.04 forward thrust, 0.005 reverse/bare-turn thrust, one-degree yaw acceleration,
-friction from the world and the 1.375-block hull remain fixed. Ice checks still require every touched
-block to be ice; quarter-block route sampling and at-most-half-block shortcut sampling remain fixed.
-No tuning field adds a cruise-speed cap or rotates world momentum with the bow.
-
-See [tuning reference](tuning.md) for all user-visible controls. Removed prediction, waypoint,
-DeepLearn, MPPI and Jev runtimes, protocols and external Python helpers are no longer part of the mod.
+`IcerPhysics.moveAfterDamping` is shared by the actual action gate and both Kotlin replays: vanilla float yaw/rate, sine-table lookup, **float multiplication of heading by thrust**, then promotion to double and addition to world velocity. The continuous columns in the fit are not a second plant. The horizontal replay does not model water, vertical movement, entity impacts, wall sliding or server corrections.

@@ -1,0 +1,4 @@
+# The standalone release was originally versioned as CRLF bytes. Preserve that format in all checkouts.
+Website/index.html -text whitespace=cr-at-eol
+Website/icer-guidance.js text eol=lf
+Website/test-guidance.cjs text eol=lf

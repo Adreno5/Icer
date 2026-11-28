@@ -12,7 +12,6 @@ import org.slf4j.LoggerFactory
 import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
-import kotlin.math.max
 
 /** Icer is the sole pilot: the worker refreshes the line, measured feedback chooses keys each tick. */
 class BoatPilot(private val config: TurnelerConfig) {
@@ -43,7 +42,8 @@ class BoatPilot(private val config: TurnelerConfig) {
     val status: String get() = when {
         !config.enabled -> "自动驾驶已关闭"
         controlledBoat == null -> "乘坐冰船后开始"
-        icerRoute != null -> "正在跟踪冰面路线"
+        icerController.target != null -> "正在跟踪冰面路线"
+        icerRoute != null -> "路线不通，正在减速"
         icerPlanStatus.startsWith("planner error") -> "路线扫描失败，正在重试"
         else -> "正在寻找安全路线"
     }
@@ -85,13 +85,17 @@ class BoatPilot(private val config: TurnelerConfig) {
         val position = Point2(boat.x, boat.z)
         val velocity = Point2(boat.deltaMovement.x, boat.deltaMovement.z)
         val worldTerrain = MinecraftTerrain(level, boat)
-        // Losing full ice support asks Icer for a way back. Only blocked motion stops the pilot.
-        if (!worldTerrain.clear(position, position)) {
+        // Do not leak manual W through the early exit while autopilot owns this boat.
+        if (!worldTerrain.ice(position) || !worldTerrain.clear(position, position)) {
             reset()
+            controlledBoat = boat
+            icerPlanStatus = "no hull-safe ice at boat"
+            boat.setInput(false, false, false, false)
+            lastVelocity = velocity
             return
         }
         val teleported = previousPosition?.let {
-            (position - it - lastVelocity).length() > max(4.0, velocity.length() * 3)
+            PlannerRouteContact.outsideLastTick(it, lastVelocity, icerInput, position)
         } ?: false
         if (teleported) {
             reset()
@@ -117,15 +121,17 @@ class BoatPilot(private val config: TurnelerConfig) {
                     }
                 }
                 if (candidate != null &&
-                    (candidate.averaged.origin - state.position).length() <= 8.0 &&
-                    candidate.averaged.project(state.position).distance <= 4.0
+                    PlannerRouteContact.forwardProjection(candidate.averaged, state, worldTerrain) != null
                 ) {
                     rawRoute = candidate.raw
                     icerRoute = candidate.averaged
                     icerPlanStatus = icerGenerator.status
-                } else if (candidate == null && outcome.isSuccess) {
-                    icerPlanStatus = icerGenerator.status
-                } else if (candidate != null) {
+                } else if (candidate == null) {
+                    rawRoute = null
+                    icerRoute = null
+                    routeHistory.clear()
+                    if (outcome.isSuccess) icerPlanStatus = icerGenerator.status
+                } else {
                     icerPlanStatus = "discarded stale centre line"
                 }
                 icerPending = null
@@ -146,7 +152,7 @@ class BoatPilot(private val config: TurnelerConfig) {
                 }
             }
         }
-        val input = icerController.next(state, worldTerrain, icerRoute, settings, tick)
+        val input = icerController.next(state, worldTerrain, icerRoute)
         icerInput = input
         boat.setInput(input.left, input.right, input.forward, input.backward)
         lastVelocity = velocity

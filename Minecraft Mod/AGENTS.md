@@ -59,7 +59,7 @@ exit buttons or implementation/status copy about applying and saving settings. `
 persists the last page/category and independent scroll offsets. Do not reset navigation history when
 restoring algorithm defaults; clamp restored offsets to the current viewport.
 
-All tunable heuristic values belong in `IcerParameter`, including defaults, bounds, steps and
+Effective route settings belong in `IcerParameter`, including defaults, bounds, steps and
 explanations. The UI and JSON expose the same registry. `IcerSettings` sanitizes non-finite values,
 normalizes integer values and enforces related limits. Preserve defaults when exposing parameters.
 Keep vanilla physics, hull dimensions, numerical tolerances and conservative safety sampling fixed.
@@ -87,7 +87,7 @@ The authority is `docs/boat-physics-26.2.md`.
   Friction remains a separate dynamics input: 0.98 ice and 0.989 blue ice.
 - Reject collisions; do not model wall sliding. Water, vertical movement, entities and server
   corrections are outside the horizontal diagnostic model. Live control re-anchors every tick.
-- No fixed maximum or target speed. Bend and narrow-ice heuristics request a thrust direction.
+- No fixed maximum or target speed. Use the reachable speed envelope and three-column constrained thrust fit.
 
 JUnit 5 tests use anonymous environments without starting Minecraft. `IcerTest` pins routes,
 full-hull support, preview tangency, intermediate W impulse, yaw inertia, stationary starts,
@@ -96,5 +96,5 @@ closed-loop feedback, tuning effects and all key combinations on both ice fricti
 round trips and malformed parameter recovery. Read failure dumps before changing tolerances;
 prefer deterministic regression cases. `./gradlew build` includes tests and is the CI artifact gate.
 
-Current verification after the Icer controller/configuration alignment: 59 tests, no failures or skips.
-Removed modes' historical baseline failures are no longer part of the retained test suite.
+The standalone Kotlin replay (`harness/run-navigation.ps1`) exercises the same tile tracks as JUnit.
+Report counts and metrics from the current run, not historical reports.

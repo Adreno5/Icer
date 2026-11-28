@@ -1,0 +1,7 @@
+# map d3db23bf284e50620bbe766b6060df939b37ecc8acc0e1acaca7fdbb66fbdadc
+start 0 0 -90
+cubic 0 0 230 0 470 0 700 0
+row -2 0 709 blue
+row -1 -1 710 blue
+row 0 -1 710 blue
+row 1 0 709 blue
