@@ -2,213 +2,125 @@ package adreno.turneler.client
 
 import adreno.turneler.navigation.*
 import net.minecraft.client.Minecraft
-import net.minecraft.gizmos.Gizmo
-import net.minecraft.gizmos.GizmoStyle
-import net.minecraft.gizmos.Gizmos
-import net.minecraft.util.ARGB
 import net.minecraft.world.entity.vehicle.boat.AbstractBoat
-import net.minecraft.world.phys.Vec3
 import org.slf4j.LoggerFactory
 import java.util.Locale
-import java.util.concurrent.Executors
-import java.util.concurrent.Future
-import kotlin.math.max
 
-/** Icer is the sole pilot: the worker refreshes the line, measured feedback chooses keys each tick. */
-class BoatPilot(private val config: TurnelerConfig) {
+/** Vanilla owns the boat. This hook changes only the four inputs, once per controlBoat. */
+class BoatPilot(private val config: TurnelerConfig) : AutoCloseable {
     private val logger = LoggerFactory.getLogger(BoatPilot::class.java)
-    private val icerGenerator = IcerPathGenerator()
-    private val icerController = IcerController()
-    private var icerRoute: IcerRoute? = null
-    private var rawRoute: IcerRoute? = null
-    private val routeHistory = IcerRouteHistory()
-    private var routeTick = 0L
-    private data class RouteResult(val raw: IcerRoute, val averaged: IcerRoute)
-    private var icerPending: Future<RouteResult?>? = null
-    private var icerPlanStatus = "scanning ice"
-    private var icerInput = BoatInput.RELEASED
-    private var lastIcerErrorLog = 0L
-    private var controlledBoat: AbstractBoat? = null
-    private var lastVelocity = Point2.ZERO
-    private var previousPosition: Point2? = null
-    private var renderY = 0.0
-    private var settings = IcerSettings(config.parameters)
-    private var settingsSource = config.parameters
-    private var horizon = config.icerHorizon
-    private val plannerExecutor = Executors.newSingleThreadExecutor { task ->
-        Thread(task, "turneler-icer-planner").apply { isDaemon = true }
+    private val pilot = LocalPilot()
+    private val lines = RouteOverlay()
+    private var boat: AbstractBoat? = null
+    private var map: IceTerrain? = null
+    private var source = config.parameters
+    private var settings = IcerSettings(source)
+    private var lastError = 0L
+    private var reading: PilotDisplay? = null
+    private var manualSpeed = 0.0
+    var mapReading: MapReading? = null
+        private set
+    val display: PilotDisplay get() = when {
+        !config.enabled -> PilotDisplay("自动驾驶已关闭", manualSpeed, "", "待机", "已暂停")
+        else -> reading ?: PilotDisplay("乘坐冰船后开始", 0.0, "", "待机", "等待上船")
     }
 
-    val icerStatus: String get() = if (icerRoute == null) icerPlanStatus else icerController.status
-    val status: String get() = when {
-        !config.enabled -> "自动驾驶已关闭"
-        controlledBoat == null -> "乘坐冰船后开始"
-        icerRoute != null -> "正在跟踪冰面路线"
-        icerPlanStatus.startsWith("planner error") -> "路线扫描失败，正在重试"
-        else -> "正在寻找安全路线"
-    }
-    val hudLines: List<String> get() = listOf(
-        "Turneler",
-        status,
-        String.format(Locale.ROOT, "速度  %.2f 格/tick", lastVelocity.length()),
-        "按键  $keys",
-    )
-    private val keys: String get() = buildString {
-        if (icerInput.forward) append('W')
-        if (icerInput.left) append('A')
-        if (icerInput.backward) append('S')
-        if (icerInput.right) append('D')
-        if (isEmpty()) append("松开")
-    }
-
-    /** Vanilla has already damped velocity and yaw rate when this hook runs. */
     fun controlBoat(client: Minecraft, boat: AbstractBoat, angularVelocity: Float) {
         val player = client.player ?: return
         val level = client.level ?: return
         if (boat.controllingPassenger !== player || boat.level() !== level) return
-        val manual = player.input.keyPresses
-        boat.setInput(manual.left(), manual.right(), manual.forward(), manual.backward())
         if (!config.enabled) {
+            // LocalPlayer.rideTick already supplied the manual input.
             reset()
             return
         }
-        if (settingsSource != config.parameters || horizon != config.icerHorizon) {
-            settingsSource = config.parameters
-            settings = IcerSettings(config.parameters)
-            horizon = config.icerHorizon
+        if (this.boat !== boat || config.parameters != source) {
             reset()
+            this.boat = boat
+            source = config.parameters
+            settings = IcerSettings(source)
         }
-        if (controlledBoat !== boat) {
+        val state = BoatState(Point2(boat.x, boat.z), Point2(boat.deltaMovement.x, boat.deltaMovement.z),
+            Math.toRadians(boat.yRot.toDouble()), Math.toRadians(angularVelocity.toDouble()), y = boat.y)
+        val input = try {
+            val terrain = MinecraftTerrain(level, boat).snapshot(config.icerHorizon + 3, map)
+            map = terrain
+            val selected = pilot.next(state, terrain, settings, config.icerHorizon, boat.tickCount.toLong(),
+                !config.hudHidden)
+            val control = pilot.controller
+            mapReading = MapReading(terrain, state.speed * 20, pilot.route, control.progress, control.trajectory)
+            val plan = if (control.trajectory.isEmpty()) "等待安全路线" else
+                String.format(Locale.ROOT, "%d 刻 · %.2f ms", control.trajectory.size - 1, control.solveMillis)
+            reading = PilotDisplay(control.status, state.speed * 20.0, selected.label(), control.support.label,
+                plan, control.trials.map { trial ->
+                    val label = if (trial.input.forward) "W" else if (trial.input.backward) "S" else "松开"
+                    val support = if (trial.supported) "全程压冰" else "未通过"
+                    val error = trial.rms?.let { String.format(Locale.ROOT, "%.3f 格", it) } ?: "未知"
+                    TrialDisplay(label, support, error)
+                })
+            lines.update(boat.boundingBox.maxY + 0.12, terrain, pilot.route, control, state.position)
+            selected
+        } catch (e: RuntimeException) {
             reset()
-            controlledBoat = boat
-        }
-        val position = Point2(boat.x, boat.z)
-        val velocity = Point2(boat.deltaMovement.x, boat.deltaMovement.z)
-        val worldTerrain = MinecraftTerrain(level, boat)
-        // Losing full ice support asks Icer for a way back. Only blocked motion stops the pilot.
-        if (!worldTerrain.clear(position, position)) {
-            reset()
-            return
-        }
-        val teleported = previousPosition?.let {
-            (position - it - lastVelocity).length() > max(4.0, velocity.length() * 3)
-        } ?: false
-        if (teleported) {
-            reset()
-            controlledBoat = boat
-        }
-        val state = BoatState(
-            position, velocity, Math.toRadians(boat.yRot.toDouble()),
-            Math.toRadians(angularVelocity.toDouble()),
-            if (previousPosition == null) Point2.ZERO else velocity - lastVelocity, boat.y,
-        )
-        val tick = routeTick++
-        icerPending?.let { future ->
-            if (future.isDone) {
-                val outcome = runCatching { future.get() }
-                val candidate = outcome.getOrNull()
-                outcome.exceptionOrNull()?.let { failure ->
-                    val cause = failure.cause ?: failure
-                    icerPlanStatus = "planner error: ${cause.javaClass.simpleName}"
-                    val now = System.currentTimeMillis()
-                    if (now - lastIcerErrorLog >= 5000) {
-                        logger.warn("Icer centre-line generation failed", cause)
-                        lastIcerErrorLog = now
-                    }
-                }
-                if (candidate != null &&
-                    (candidate.averaged.origin - state.position).length() <= 8.0 &&
-                    candidate.averaged.project(state.position).distance <= 4.0
-                ) {
-                    rawRoute = candidate.raw
-                    icerRoute = candidate.averaged
-                    icerPlanStatus = icerGenerator.status
-                } else if (candidate == null && outcome.isSuccess) {
-                    icerPlanStatus = icerGenerator.status
-                } else if (candidate != null) {
-                    icerPlanStatus = "discarded stale centre line"
-                }
-                icerPending = null
+            val now = System.currentTimeMillis()
+            if (now - lastError > 5000) {
+                logger.warn("Unable to plan boat input", e)
+                lastError = now
             }
+            reading = PilotDisplay("路线计算失败，已松键", state.speed * 20, "", "未知", "等待重试")
+            BoatInput.RELEASED
         }
-        routeHistory.record(tick, rawRoute, settings.int(IcerParameter.HISTORY_TICKS))
-        if (icerPending == null) {
-            val capturedState = state
-            val capturedTerrain = worldTerrain.snapshot()
-            val incumbent = icerRoute
-            val horizon = config.icerHorizon.toDouble()
-            val capturedSettings = settings
-            val capturedHistory = routeHistory.snapshot(tick, settings.int(IcerParameter.HISTORY_TICKS))
-            icerPending = plannerExecutor.submit<RouteResult?> {
-                icerGenerator.generate(capturedState, capturedTerrain, incumbent, horizon, capturedSettings)?.let { raw ->
-                    RouteResult(raw, IcerRouteAverager.average(raw, tick, capturedHistory, capturedTerrain,
-                        capturedSettings, incumbent))
-                }
-            }
-        }
-        val input = icerController.next(state, worldTerrain, icerRoute, settings, tick)
-        icerInput = input
         boat.setInput(input.left, input.right, input.forward, input.backward)
-        lastVelocity = velocity
-        previousPosition = position
-        renderY = boat.boundingBox.minY + boat.bbHeight + 0.12
+    }
+
+    private fun BoatInput.label() = buildString {
+        if (forward) append('W')
+        if (left) append('A')
+        if (backward) append('S')
+        if (right) append('D')
     }
 
     fun tick(client: Minecraft) {
-        if (!config.enabled || client.player?.vehicle !== controlledBoat || client.level !== controlledBoat?.level()) {
-            reset()
-        }
+        val vehicle = client.player?.vehicle as? AbstractBoat
+        manualSpeed = vehicle?.deltaMovement?.horizontalDistance()?.times(20.0) ?: 0.0
+        if (!config.enabled || client.player?.vehicle !== boat || client.level !== boat?.level() ||
+            boat?.controllingPassenger !== client.player) reset()
+        // When steering by hand, copy terrain only. Never call next() or write boat inputs.
+        if (boat != null) return
+        mapReading = if (vehicle != null && vehicle.level() === client.level && config.showMinimap && !config.hudHidden) {
+            try {
+                val terrain = MinecraftTerrain(vehicle.level(), vehicle)
+                    .snapshot(MinimapView.MAX_RADIUS.toInt() + 3, mapReading?.terrain)
+                MapReading(terrain, manualSpeed)
+            } catch (e: RuntimeException) {
+                val now = System.currentTimeMillis()
+                if (now - lastError > 5000) {
+                    logger.warn("Unable to read minimap terrain", e)
+                    lastError = now
+                }
+                null
+            }
+        } else null
     }
 
     fun renderGizmos() {
-        if (!config.enabled || !config.showPrediction) return
-        icerRoute?.let { route ->
-            val samples = kotlin.math.ceil(route.length).toInt().coerceAtLeast(1)
-            for (i in 1..samples) {
-                val a = route.point(route.length * (i - 1) / samples)
-                val b = route.point(route.length * i / samples)
-                val line = Gizmos.line(worldPoint(a), worldPoint(b), 0xFF39FF14.toInt(), 3.0f)
-                if (config.alwaysOnTop) line.setAlwaysOnTop()
-            }
-        }
-        val p = icerController.target
-        val tangent = icerController.targetTangent
-        if (p != null && tangent != null) {
-            val pvColor = 0xFFFFB347.toInt()
-            val origin = worldPoint(p).add(0.0, 0.04, 0.0)
-            val tip = worldPoint(p + tangent * 2.5).add(0.0, 0.04, 0.0)
-            val base = p + tangent * 1.95
-            val left = worldPoint(base + tangent.normal() * 0.32).add(0.0, 0.04, 0.0)
-            val right = worldPoint(base - tangent.normal() * 0.32).add(0.0, 0.04, 0.0)
-            val shaft = Gizmos.line(origin, tip, pvColor, 3.0f)
-            val head = Gizmos.addGizmo(Gizmo { primitives, alpha ->
-                primitives.addTriangleFan(arrayOf(tip, left, right), ARGB.multiplyAlpha(pvColor, alpha))
-            })
-            // A filled horizontal circle stays round in world space and is larger than the
-            // old point primitive; draw it after the shaft so P remains unambiguous.
-            val point = Gizmos.circle(origin, 0.32f, GizmoStyle.fill(0xFFFFFFFF.toInt()))
-            if (config.alwaysOnTop) {
-                shaft.setAlwaysOnTop()
-                head.setAlwaysOnTop()
-                point.setAlwaysOnTop()
-            }
-        }
+        val client = Minecraft.getInstance()
+        val position = boat?.getPosition(client.deltaTracker.getGameTimeDeltaPartialTick(false))
+        lines.draw(config.enabled && config.showRoute && boat != null, config.alwaysOnTop,
+            position?.let { Point2(it.x, it.z) }, !client.options.cameraType.isFirstPerson)
     }
 
-    private fun worldPoint(point: Point2) = Vec3(point.x, renderY, point.z)
-
     private fun reset() {
-        icerPending?.cancel(true)
-        icerPending = null
-        icerRoute = null
-        rawRoute = null
-        routeHistory.clear()
-        routeTick = 0L
-        icerController.reset()
-        icerPlanStatus = "scanning ice"
-        icerInput = BoatInput.RELEASED
-        controlledBoat = null
-        lastVelocity = Point2.ZERO
-        previousPosition = null
+        if (boat == null && reading == null) return
+        boat = null
+        map = null
+        mapReading = null
+        reading = null
+        pilot.reset()
+    }
+
+    override fun close() {
+        reset()
+        mapReading = null
     }
 }

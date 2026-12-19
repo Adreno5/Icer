@@ -8,10 +8,10 @@
 		"Adreno"
 	],
 	"contact": {
-		"homepage": "https://fabricmc.net/",
-		"sources": "https://github.com/FabricMC/fabric-example-mod"
+		"homepage": "https://github.com/Adreno5/Icer",
+		"sources": "https://github.com/Adreno5/Icer"
 	},
-	"license": "CC0-1.0",
+	"license": "MIT",
 	"icon": "assets/turneler/icon.png",
 	"environment": "*",
 	"entrypoints": {
@@ -43,7 +43,7 @@
 	],
 	"depends": {
 		"fabricloader": ">=0.19.5",
-		"minecraft": "~26.2",
+		"minecraft": "~26.3",
 		"java": ">=25",
 		"fabric-api": "*",
 		"fabric-language-kotlin": "*"

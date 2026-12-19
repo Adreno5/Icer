@@ -2,6 +2,7 @@ package adreno.turneler.client
 
 import adreno.turneler.navigation.IcerParameter
 import adreno.turneler.navigation.IcerSettings
+import com.mojang.blaze3d.platform.InputConstants
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.components.events.GuiEventListener
@@ -9,236 +10,377 @@ import net.minecraft.client.gui.screens.Screen
 import net.minecraft.client.input.KeyEvent
 import net.minecraft.client.input.MouseButtonEvent
 import net.minecraft.network.chat.Component
-import org.lwjgl.glfw.GLFW
 import kotlin.math.roundToInt
 
-/** Native grouped settings with progressive disclosure and a separate, unobstructed HUD placement view. */
+/** A Material navigation drawer becomes a bottom bar when space is limited. */
 class TurnelerConfigScreen(private val client: Minecraft, private val config: TurnelerConfig) :
     Screen(Component.literal("Turneler")) {
-    private enum class Page(val key: String, val label: String) {
-        DRIVE("drive", "驾驶"), TUNING("tuning", "调校"), DISPLAY("display", "显示")
+    private enum class Page(val key: String, val label: String, val icon: Symbol) {
+        DRIVE("drive", "驾驶", Symbol.NAVIGATE),
+        TUNING("tuning", "调校", Symbol.TUNE),
+        DISPLAY("display", "显示", Symbol.DISPLAY)
     }
+    private data class Location(val page: Page, val group: String? = null)
+
     private val view = config.settingsView.sanitize()
-    private var page = Page.entries.first { it.key == view.page }
-    private var tuningGroup: String? = if (page == Page.TUNING) view.group else null
-    private var panelLeft = 0
-    private var panelTop = 0
-    private var panelWidth = 0
-    private var panelHeight = 0
-    private var scroll = view.scrollFor(page.key, tuningGroup)
+    private val initial = Page.entries.first { it.key == view.page }
+    private var target = Location(initial, view.group.takeIf { initial == Page.TUNING })
+    private var pages = Reveal(target)
+    private val sheets = mutableMapOf<Location, Sheet>()
+    private val chrome = arrayListOf<TurnelerWidget>()
+    private val clock = FrameClock()
+    private val shell = Phase()
+    private lateinit var layout: SettingsLayout
+    private var closing = false
     private var positioning = false
     private var hudDragging = false
     private var barDragging = false
-    private var hudGrabX = 0.0
-    private var hudGrabY = 0.0
-    private val rows = arrayListOf<TurnelerWidget>()
-    private val chrome = arrayListOf<TurnelerWidget>()
-    private val viewportTop get() = panelTop + if (panelHeight < 300) 86 else 94
-    private val viewportBottom get() = panelTop + panelHeight - 32
-    private val viewportHeight get() = (viewportBottom - viewportTop).coerceAtLeast(1)
-    private val maxScroll get() = (rows.size * rowHeight + 12 - viewportHeight).coerceAtLeast(0)
-    private val contentLeft get() = panelLeft + 28
-    private val contentWidth get() = panelWidth - 56
+    private var grabX = 0.0
+    private var grabY = 0.0
+
+    private val contentX get() = layout.contentX
+    private val contentW get() = layout.contentW
+    private val viewportTop get() = layout.viewportTop
+    private val viewportBottom get() = layout.viewportBottom
+    private val viewport get() = layout.viewport
+    private val current get() = sheets.getValue(target)
+    private val settled get() = pages.current == target && pages.incoming == null
 
     override fun init() {
-        clearWidgets()
-        rows.clear()
+        layout = SettingsLayout(width, height)
+        clampHud()
+        pages = Reveal(target)
+        sheets.clear()
         chrome.clear()
-        panelWidth = minOf(500, width - 20).coerceAtLeast(180)
-        panelHeight = minOf(492, height - 20).coerceAtLeast(180)
-        panelLeft = (width - panelWidth) / 2
-        panelTop = (height - panelHeight) / 2
-        if (positioning) {
-            return
-        }
-        if (page == Page.TUNING && tuningGroup != null) {
-            addChrome(TurnelerActionButton(contentLeft, panelTop + 61, 48, 24, "‹ 返回", font) {
-                navigate(Page.TUNING, null)
-            })
-        } else {
-            val tabWidth = (panelWidth - 48) / 3
-            Page.entries.forEachIndexed { index, target ->
-                addChrome(TurnelerTabButton(panelLeft + 24 + index * tabWidth, panelTop + 60, tabWidth, 26,
-                    target.label, font, { page == target }) {
-                    navigate(target, if (target == Page.TUNING) view.group else null)
-                })
-            }
-        }
-        when (page) {
-            Page.DRIVE -> {
-                toggle("自动驾驶", "乘坐冰船后，自动跟随前方的冰面路线。", { config.enabled }) { config.enabled = it }
-                slider("路线视野", "向前扫描的路线长度。", 24.0, 72.0, 1.0,
-                    { config.icerHorizon.toDouble() }, { config.icerHorizon = it.roundToInt() }, " 格")
-            }
-            Page.TUNING -> {
-                val group = tuningGroup
-                if (group == null) {
-                    IcerParameter.entries.groupBy { it.group }.forEach { (name, parameters) ->
-                        navigation(name, "${parameters.size} 项可调参数") {
-                            navigate(Page.TUNING, name)
-                        }
-                    }
-                } else {
-                    IcerParameter.entries.filter { it.group == group }.forEach { p ->
-                        slider(p.label, p.description, p.minimum, p.maximum, p.step,
-                            { p.sanitize(config.parameters[p.key]) },
-                            { config.parameters = IcerSettings(config.parameters + (p.key to p.sanitize(it))).toMap() }, p.unit)
+        Page.entries.forEach { page ->
+            chrome += object : TurnelerWidget(layout.navX(page.ordinal), layout.navY(page.ordinal),
+                layout.navW, layout.navH, page.label, this.font) {
+                private val selected = Phase(target.page == page)
+
+                override fun activate() {
+                    val group = if (page == Page.TUNING && target.page != page) view.group else null
+                    navigate(Location(page, group))
+                }
+
+                override fun narratedValue() = if (target.page == page) "已选中" else ""
+
+                override fun extractWidgetRenderState(g: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, delta: Float) {
+                    val t = selected.step(target.page == page, dt, 0.16)
+                    val ink = blend(Material.MUTED, Material.ON_SECONDARY, t)
+                    val tone = blend(Material.CONTAINER, Material.SECONDARY_CONTAINER, t)
+                    if (layout.compact) {
+                        val centre = x + width / 2
+                        val span = mixPixel(28, 44, t)
+                        surface(g, tone, 11, left = centre - span / 2, top = y + 1, w = span, h = 21)
+                        page.icon.draw(g, centre - 7, y + 4, 14, ink)
+                        g.text(font, label, centre - font.width(label) / 2, y + 25, ink, false)
+                    } else {
+                        surface(g, tone, height / 2)
+                        page.icon.draw(g, x + 13, y + 8, 16, ink)
+                        g.text(font, label, x + 39, y + 12, ink, false)
                     }
                 }
             }
-            Page.DISPLAY -> {
-                toggle("路线预览", "在世界中显示路线与当前预瞄点。", { config.showPrediction }) { config.showPrediction = it }
-                toggle("透过方块显示", "被地形遮挡时，仍显示路线标记。", { config.alwaysOnTop }) { config.alwaysOnTop = it }
-                toggle("状态栏", "显示当前状态、速度和按键。", { !config.hudHidden }) { config.hudHidden = !it }
-                val size = TurnelerHud.measure(font, TurnelerClient.pilot.hudLines)
-                slider("水平位置", "状态栏距屏幕左侧的距离。", 0.0, maxOf(1, width - size[0]).toDouble(), 1.0,
-                    { config.hudX.toDouble() }, { config.hudX = it.roundToInt() }, " px")
-                slider("垂直位置", "状态栏距屏幕顶部的距离。", 0.0, maxOf(1, height - size[1]).toDouble(), 1.0,
-                    { config.hudY.toDouble() }, { config.hudY = it.roundToInt() }, " px")
-                navigation("拖动调整位置", "拖动状态栏，或用方向键微调。") {
-                    config.hudHidden = false
-                    positioning = true
-                    rebuildWidgets()
-                }
+        }
+        val resetW = font.width("恢复默认") + 36
+        chrome += object : TurnelerWidget(contentX + contentW - resetW, layout.y + layout.topBar / 2 - 12,
+            resetW, 24, "恢复默认", this.font) {
+            override fun activate() = resetPage()
+            override fun extractWidgetRenderState(g: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, delta: Float) {
+                surface(g, Material.HIGH, 12)
+                Symbol.RESET.draw(g, x + 9, y + 5, 14, Material.PRIMARY)
+                g.text(font, label, x + 26, y + 8, Material.PRIMARY, false)
             }
         }
-        addChrome(TurnelerActionButton(contentLeft, panelTop + panelHeight - 30, 86, 22, "恢复默认", font) { resetPage() })
-        positionRows()
+        sheets[target] = Sheet(target)
+        registerPage()
     }
 
-    private fun addChrome(widget: TurnelerWidget) { chrome += addRenderableWidget(widget) }
-    private fun addRow(widget: TurnelerWidget) { rows += addRenderableWidget(widget) }
-    private fun toggle(label: String, description: String, read: () -> Boolean, write: (Boolean) -> Unit) {
-        addRow(TurnelerToggle(contentLeft, 0, contentWidth, rowHeight, label, font, read, write, description))
+    private fun registerPage() {
+        clearFocus()
+        clearWidgets()
+        setDragging(false)
+        barDragging = false
+        chrome.forEach { addRenderableWidget(it) }
+        current.back?.let { addRenderableWidget(it) }
+        current.rows.forEach { addRenderableWidget(it) }
     }
-    private fun slider(label: String, description: String, min: Double, max: Double, step: Double,
-        read: () -> Double, write: (Double) -> Unit, unit: String) {
-        addRow(TurnelerSlider(contentLeft, 0, contentWidth, rowHeight, label, font, min, max, step, read, write, description, unit))
-    }
-    private fun navigation(label: String, description: String, action: () -> Unit) {
-        addRow(object : TurnelerWidget(contentLeft, 0, contentWidth, rowHeight, label, font, description) {
-            override fun activate() = action()
-            override fun extractWidgetRenderState(g: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, delta: Float) {
-                base(g)
-                labels(g, width - 24)
-                textRight(g, "›", x + width - 2, y + 20, TurnelerTheme.DIM)
+
+    private inner class Sheet(val location: Location) {
+        val rows = mutableListOf<SettingCard>()
+        val back = location.group?.let {
+            object : TurnelerWidget(contentX, layout.y + layout.topBar / 2 - 12, 24, 24, "返回调校", this@TurnelerConfigScreen.font) {
+                override fun activate() = navigate(Location(Page.TUNING))
+                override fun extractWidgetRenderState(g: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, delta: Float) {
+                    surface(g, Material.SURFACE, 12)
+                    Symbol.BACK.draw(g, x + 4, y + 4, 16, Material.TEXT)
+                }
             }
-        })
+        }
+        private val status = LiveText(TurnelerClient.pilot.display.status)
+        private val header: Int
+        private val bar = Phase()
+        private val total: Int
+        val maxScroll: Int
+        var scroll: Int
+        val offset: Follow
+
+        init {
+            when (location.page) {
+                Page.DRIVE -> {
+                    toggle(Symbol.WHEEL, "自动驾驶", "上船后沿前方冰面行驶。", { config.enabled }) { config.enabled = it }
+                    slider("路线视野", "向前找多远的路。视野越远，越早看见弯道。", 24.0, { 72.0 }, 1.0,
+                        { config.icerHorizon.toDouble() }, { config.icerHorizon = it.roundToInt() }, " 格", Symbol.EYE)
+                }
+                Page.TUNING -> {
+                    if (location.group == null) {
+                        IcerParameter.entries.groupBy { it.group }.forEach { (name, parameters) ->
+                            val preview = parameters.take(2).joinToString("、") { it.label }
+                            val icon = when (name) {
+                                IcerParameter.PATH_NODE_BUDGET.group -> Symbol.ROUTE
+                                IcerParameter.CURVATURE_SPAN.group -> Symbol.TURN
+                                IcerParameter.PLAN_TICKS.group -> Symbol.KEYS
+                                else -> Symbol.TARGET
+                            }
+                            rows += TurnelerLink(layout, name, font,
+                                if (parameters.size > 2) "$preview 等 ${parameters.size} 项" else preview, icon) {
+                                navigate(Location(Page.TUNING, name))
+                            }
+                        }
+                    } else {
+                        IcerParameter.entries.filter { it.group == location.group }.forEach { p ->
+                            slider(p.label, p.description, p.minimum, { p.maximum }, p.step,
+                                { p.sanitize(config.parameters[p.key]) },
+                                { config.parameters = IcerSettings(config.parameters + (p.key to p.sanitize(it))).toMap() }, p.unit)
+                        }
+                    }
+                }
+                Page.DISPLAY -> {
+                    toggle(Symbol.ROUTE, "路线预览", "在冰面上标出前方路线。", { config.showRoute }) { config.showRoute = it }
+                    toggle(Symbol.EYE, "透过方块显示", "即使被挡住，也能看到路线。", { config.alwaysOnTop }) { config.alwaysOnTop = it }
+                    startGroup()
+                    toggle(Symbol.DISPLAY, "状态栏", "控制驾驶信息和小地图。", { !config.hudHidden }) { config.hudHidden = !it }
+                    rows += TurnelerLink(layout, "拖动调整位置", font, "用鼠标拖动或按方向键微调。按 Esc 返回。", Symbol.MOVE) {
+                        clampHud()
+                        positioning = true
+                    }
+                    toggle(Symbol.MAP, "小地图", "玩家朝向始终向上。过弯时看近处，提速后看得更远。", { config.showMinimap }) {
+                        config.showMinimap = it
+                        clampHud()
+                    }
+                    startGroup()
+                    slider("水平位置", "状态栏离屏幕左侧的距离。", 0.0, { maxOf(0, width - TurnelerHud.size()[0]).toDouble() }, 1.0,
+                        { config.hudX.toDouble() }, { config.hudX = it.roundToInt() }, " px")
+                    slider("垂直位置", "状态栏离屏幕顶部的距离。", 0.0, { maxOf(0, height - TurnelerHud.size()[1]).toDouble() }, 1.0,
+                        { config.hudY.toDouble() }, { config.hudY = it.roundToInt() }, " px")
+                }
+            }
+            rows.firstOrNull()?.first = true
+            rows.lastOrNull()?.last = true
+            for (i in 1 until rows.size) rows[i].first = rows[i - 1].last
+            val body = rows.sumOf { it.height + gapAfter(it) }
+            header = if (location.page == Page.DRIVE) layout.heroHeight(body) + 8 else 0
+            total = header + body
+            maxScroll = layout.maxScroll(total)
+            scroll = view.scrollFor(location.page.key, location.group).coerceIn(0, maxScroll)
+            offset = Follow(scroll.toDouble())
+            positionRows()
+            remember()
+        }
+
+        private fun startGroup() {
+            rows.last().last = true
+        }
+
+        private fun gapAfter(row: SettingCard) = when {
+            row === rows.last() -> 0
+            row.last -> 8
+            else -> 2
+        }
+
+        private fun toggle(icon: Symbol, label: String, desc: String, read: () -> Boolean, write: (Boolean) -> Unit) {
+            rows += TurnelerToggle(layout, label, font, desc, icon, read, write)
+        }
+
+        private fun slider(label: String, desc: String, min: Double, max: () -> Double, step: Double,
+                           read: () -> Double, write: (Double) -> Unit, unit: String, icon: Symbol? = null) {
+            rows += TurnelerSlider(layout, label, font, desc, icon, min, max, step, read, write, unit)
+        }
+
+        fun remember() = view.remember(location.page.key, location.group, scroll)
+
+        fun scrollTo(destination: Int) {
+            scroll = destination.coerceIn(0, maxScroll)
+            remember()
+        }
+
+        private fun positionRows() {
+            var next = viewportTop + header - offset.value.roundToInt()
+            rows.forEach { row ->
+                row.y = next
+                next += row.height + gapAfter(row)
+            }
+        }
+
+        private val thumb get() = minOf(viewport, maxOf(18, viewport * viewport / total.coerceAtLeast(1)))
+        private val thumbY get() = viewportTop + ((viewport - thumb) * offset.value / maxScroll.coerceAtLeast(1)).roundToInt()
+
+        fun dragBar(mouseY: Double, start: Boolean = false) {
+            if (start) {
+                grabY = if (mouseY >= thumbY && mouseY < thumbY + thumb) mouseY - thumbY else thumb * 0.5
+            }
+            scrollTo(((mouseY - viewportTop - grabY) * maxScroll / maxOf(1, viewport - thumb)).roundToInt())
+        }
+
+        fun render(g: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, delta: Float, dt: Double) {
+            val title = location.group ?: location.page.label
+            val cy = layout.y + layout.topBar / 2
+            var titleX = contentX
+            if (back != null) {
+                back.dt = dt
+                back.extractRenderState(g, mouseX, mouseY, delta)
+                titleX += 30
+            } else if (layout.compact) {
+                Symbol.SAIL.draw(g, titleX + 2, cy - 8, 16, Material.PRIMARY)
+                g.text(font, "Turneler", titleX + 23, cy - 4, Material.TEXT, false)
+                titleX += font.width("Turneler") + 37
+            }
+            val size = if (layout.compact) 1.25f else 1.55f
+            val scale = minOf(size, (chrome.last().x - titleX - 6).toFloat() / font.width(title).coerceAtLeast(1))
+            Material.title(g, font, title, titleX, cy - (4 * scale).roundToInt(), scale)
+            offset.step(scroll.toDouble(), dt, if (barDragging) 45.0 else 22.0)
+            positionRows()
+            Material.clip(g, contentX, viewportTop, contentX + contentW, viewportBottom) {
+                if (header > 0) {
+                    val top = viewportTop - offset.value.roundToInt()
+                    val h = header - 8
+                    Material.rect(g, contentX, top, contentW, h, (h * 0.175).roundToInt(), Material.HERO)
+                    Material.landscape(g, contentX + contentW, top, h)
+                    val padding = if (h < 54) 14 else 18
+                    val tx = contentX + padding
+                    val mid = top + h / 2
+                    if (h >= 44) g.text(font, "驾驶状态", tx, mid - 15, Material.PRIMARY, false)
+                    status.draw(g, font, TurnelerClient.pilot.display.status, tx, mid + (if (h >= 44) 2 else -5),
+                        contentW - padding - 2 * h, dt, Material.ON_HERO, scale = if (h < 54) 1.2f else 1.45f)
+                }
+                for (row in rows) {
+                    if (row.bottom <= viewportTop || row.y >= viewportBottom) continue
+                    row.dt = dt
+                    row.extractRenderState(g, mouseX, mouseY, delta)
+                }
+            }
+            if (maxScroll > 0) {
+                val over = barDragging || (mouseX in layout.right - layout.inset until layout.right && mouseY in viewportTop until viewportBottom)
+                val progress = bar.step(over, dt)
+                val thickness = mixPixel(2, 5, progress)
+                Material.rect(g, layout.right - layout.inset / 2 - thickness / 2, thumbY, thickness, thumb, 2,
+                    blend(Material.DIVIDER, Material.PRIMARY, progress))
+            }
+        }
+    }
+
+    private fun navigate(location: Location) {
+        if (target == location) return
+        current.remember()
+        target = location
+        sheets.getOrPut(target) { Sheet(target) }.remember()
+        registerPage()
     }
 
     private fun resetPage() {
-        when (page) {
-            Page.DRIVE -> { config.enabled = true; config.icerHorizon = 48 }
+        when (target.page) {
+            Page.DRIVE -> {
+                config.enabled = true
+                config.icerHorizon = 48
+            }
             Page.DISPLAY -> {
-                config.showPrediction = true; config.alwaysOnTop = true
-                config.hudHidden = false; config.hudX = 6; config.hudY = 6
+                config.showRoute = true
+                config.alwaysOnTop = true
+                config.hudHidden = false
+                config.showMinimap = true
+                config.hudX = 6
+                config.hudY = 6
+                clampHud()
             }
             Page.TUNING -> {
-                val defaults = IcerParameter.entries.filter { tuningGroup == null || it.group == tuningGroup }
+                val defaults = IcerParameter.entries.filter { target.group == null || it.group == target.group }
                 config.parameters = config.parameters + defaults.associate { it.key to it.default }
             }
         }
         config.sanitize()
-        rebuildWidgets()
-    }
-
-    private fun positionRows() {
-        scroll = scroll.coerceIn(0, maxScroll)
-        rows.forEachIndexed { index, row -> row.y = viewportTop + 6 + index * rowHeight - scroll }
-        rememberView()
-    }
-
-    private fun rememberView() = view.remember(page.key, tuningGroup, scroll)
-
-    private fun navigate(target: Page, group: String?) {
-        rememberView()
-        page = target
-        tuningGroup = group
-        scroll = view.scrollFor(target.key, group)
-        rememberView()
-        rebuildWidgets()
     }
 
     override fun setFocused(listener: GuiEventListener?) {
         super.setFocused(listener)
-        val row = listener as? TurnelerWidget ?: return
-        if (row !in rows) return
-        if (row.y < viewportTop + 6) scroll -= viewportTop + 6 - row.y
-        if (row.bottom > viewportBottom - 6) scroll += row.bottom - viewportBottom + 6
-        positionRows()
+        if (listener !is SettingCard || listener !in current.rows) return
+        val scroll = current.offset.value.roundToInt()
+        if (listener.y < viewportTop) current.scrollTo(scroll + listener.y - viewportTop)
+        else if (listener.bottom > viewportBottom) current.scrollTo(scroll + listener.bottom - viewportBottom)
     }
 
     override fun keyPressed(event: KeyEvent): Boolean {
+        if (closing) return true
         if (positioning) {
             when (event.key()) {
-                GLFW.GLFW_KEY_ESCAPE, GLFW.GLFW_KEY_ENTER -> endPositioning()
-                GLFW.GLFW_KEY_LEFT -> config.hudX = maxOf(0, config.hudX - 1)
-                GLFW.GLFW_KEY_RIGHT -> config.hudX++
-                GLFW.GLFW_KEY_UP -> config.hudY = maxOf(0, config.hudY - 1)
-                GLFW.GLFW_KEY_DOWN -> config.hudY++
-                else -> return super.keyPressed(event)
+                InputConstants.KEY_ESCAPE, InputConstants.KEY_RETURN -> endPositioning()
+                InputConstants.KEY_LEFT -> config.hudX--
+                InputConstants.KEY_RIGHT -> config.hudX++
+                InputConstants.KEY_UP -> config.hudY--
+                InputConstants.KEY_DOWN -> config.hudY++
+                else -> return false
             }
             clampHud()
             return true
         }
+        if (!settled && event.key() != InputConstants.KEY_ESCAPE) return true
         return super.keyPressed(event)
     }
 
-    private fun inViewport(x: Double, y: Double) = x >= contentLeft - 12 &&
-        x < contentLeft + contentWidth + 12 && y >= viewportTop && y < viewportBottom
-
     override fun mouseScrolled(x: Double, y: Double, horizontal: Double, vertical: Double): Boolean {
-        if (positioning || !inViewport(x, y)) return false
-        if (isDragging) return true
-        scroll -= (vertical * rowHeight).roundToInt()
-        positionRows()
+        if (closing || positioning || !settled || !layout.inViewport(x, y)) return false
+        if (!isDragging && !barDragging) current.scrollTo(current.scroll - (vertical * 46).roundToInt())
         return true
     }
 
     override fun mouseClicked(event: MouseButtonEvent, doubleClick: Boolean): Boolean {
+        if (closing || event.button() != InputConstants.MOUSE_BUTTON_LEFT) return false
         if (positioning) {
-            if (chrome.any { it.isMouseOver(event.x(), event.y()) }) return super.mouseClicked(event, doubleClick)
-            if (event.button() == 0 && TurnelerHud.contains(font, config.hudX, config.hudY,
-                    TurnelerClient.pilot.hudLines, event.x(), event.y())) {
-                clampHud()
-                hudDragging = true
-                hudGrabX = event.x() - config.hudX
-                hudGrabY = event.y() - config.hudY
-                return true
-            }
-            return false
-        }
-        if (event.button() == 0 && maxScroll > 0 && event.x() >= panelLeft + panelWidth - 14 &&
-            event.x() < panelLeft + panelWidth - 4 && event.y() >= viewportTop && event.y() < viewportBottom) {
-            barDragging = true
-            scrollBar(event.y())
+            if (!TurnelerHud.contains(event.x(), event.y())) return false
+            hudDragging = true
+            grabX = event.x() - config.hudX
+            grabY = event.y() - config.hudY
             return true
         }
-        if (!inViewport(event.x(), event.y())) {
-            // Hidden rows remain keyboard accessible but never intercept clicks on the header/footer.
-            val widget = chrome.firstOrNull { it.isMouseOver(event.x(), event.y()) } ?: return false
-            val handled = widget.mouseClicked(event, doubleClick)
-            if (handled && widget in chrome) { setFocused(widget); setDragging(event.button() == 0) }
-            return handled
+        if (shell.value < 0.95) return false
+        val inside = layout.inViewport(event.x(), event.y())
+        if (settled && inside && current.maxScroll > 0 && event.x() >= layout.right - layout.inset) {
+            barDragging = true
+            current.dragBar(event.y(), true)
+            return true
         }
-        return super.mouseClicked(event, doubleClick)
-    }
-
-    private fun scrollBar(y: Double) {
-        val thumb = maxOf(18, viewportHeight * viewportHeight / (rows.size * rowHeight + 12))
-        scroll = (((y - viewportTop - thumb * 0.5) / maxOf(1, viewportHeight - thumb)) * maxScroll).roundToInt()
-        positionRows()
+        val widget = chrome.firstOrNull { (settled || it !== chrome.last()) && it.isMouseOver(event.x(), event.y()) }
+            ?: if (!settled) null
+            else if (inside) current.rows.firstOrNull { it.isMouseOver(event.x(), event.y()) }
+            else current.back?.takeIf { it.isMouseOver(event.x(), event.y()) }
+        if (widget == null) return false
+        setFocused(widget)
+        setDragging(true)
+        return widget.mouseClicked(event, doubleClick)
     }
 
     override fun mouseDragged(event: MouseButtonEvent, dx: Double, dy: Double): Boolean {
+        if (closing) return false
         if (hudDragging) {
-            config.hudX = (event.x() - hudGrabX).roundToInt()
-            config.hudY = (event.y() - hudGrabY).roundToInt()
+            config.hudX = (event.x() - grabX).roundToInt()
+            config.hudY = (event.y() - grabY).roundToInt()
             clampHud()
             return true
         }
-        if (barDragging) { scrollBar(event.y()); return true }
-        return super.mouseDragged(event, dx, dy)
+        if (barDragging) {
+            current.dragBar(event.y())
+            return true
+        }
+        return !positioning && super.mouseDragged(event, dx, dy)
     }
 
     override fun mouseReleased(event: MouseButtonEvent): Boolean {
@@ -249,55 +391,76 @@ class TurnelerConfigScreen(private val client: Minecraft, private val config: Tu
     }
 
     private fun clampHud() {
-        val corner = TurnelerHud.placed(config.hudX, config.hudY, TurnelerHud.measure(font, TurnelerClient.pilot.hudLines))
-        config.hudX = corner[0]; config.hudY = corner[1]
+        val corner = TurnelerHud.placed(config.hudX, config.hudY)
+        config.hudX = corner[0]
+        config.hudY = corner[1]
     }
-    private fun endPositioning() { hudDragging = false; positioning = false; clampHud(); rebuildWidgets() }
+
+    private fun endPositioning() {
+        hudDragging = false
+        positioning = false
+        clampHud()
+    }
 
     override fun onClose() {
-        if (positioning) { endPositioning(); return }
-        rememberView()
-        config.save()
-        client.gui.setScreen(null)
+        if (positioning) endPositioning() else closing = true
     }
-    override fun removed() { rememberView(); config.save(); super.removed() }
 
+    override fun tick() {
+        if (closing && shell.value == 0.0 && client.gui.screen() === this) client.gui.setScreen(null)
+    }
+
+    override fun removed() {
+        current.remember()
+        config.save()
+        super.removed()
+    }
+
+    /** Share the live HUD's reveal as settings take over and give the screen back. */
     override fun extractBackground(g: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, delta: Float) {
-        if (!positioning) extractBlurredBackground(g)
-        g.fill(0, 0, width, height, if (positioning) 0x28000000 else 0x48000000)
+        TurnelerHud.draw(g, font, config, TurnelerClient.pilot.display, positioning || closing && !config.hudHidden, positioning)
     }
 
     override fun extractRenderState(g: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, delta: Float) {
-        if (positioning) {
-            TurnelerHud.draw(g, font, config.hudX, config.hudY, TurnelerClient.pilot.hudLines)
-            chrome.forEach { it.extractRenderState(g, mouseX, mouseY, delta) }
-            return
-        }
-        TurnelerTheme.roundedFill(g, panelLeft - 1, panelTop + 3, panelWidth + 2, panelHeight + 2, 14, 0x24000000)
-        TurnelerTheme.roundedFill(g, panelLeft, panelTop, panelWidth, panelHeight, 14, TurnelerTheme.SURFACE)
-        val heading = tuningGroup ?: "Turneler"
+        val dt = clock.step()
+        val t = shell.step(!positioning && !closing, dt, if (closing) 0.15 else 0.22)
+        if (t == 0.0) return
+        g.fill(0, 0, width, height, mixPixel(0, 126, t) shl 24)
+        val x = layout.x
+        val y = layout.y
+        val w = layout.w
+        val h = layout.h
         g.pose().pushMatrix()
-        g.pose().translate(contentLeft.toFloat(), (panelTop + 20).toFloat())
-        g.pose().scale(1.6f, 1.6f)
-        g.text(font, heading, 0, 0, TurnelerTheme.TEXT, false)
-        g.pose().popMatrix()
-        if (tuningGroup == null) g.text(font, "冰船自动驾驶", contentLeft, panelTop + 43, TurnelerTheme.MUTED, false)
-        if (tuningGroup == null) TurnelerTheme.roundedFill(g, panelLeft + 22, panelTop + 60, panelWidth - 44, 26, 8, TurnelerTheme.LINE)
-        chrome.forEach { it.extractRenderState(g, mouseX, mouseY, delta) }
-        g.enableScissor(panelLeft + 14, viewportTop, panelLeft + panelWidth - 14, viewportBottom)
-        TurnelerTheme.roundedFill(g, contentLeft - 12, viewportTop + 6 - scroll,
-            contentWidth + 24, rows.size * rowHeight, 10, TurnelerTheme.CELL)
-        rows.forEachIndexed { index, row ->
-            if (index > 0) g.fill(contentLeft, row.y, contentLeft + contentWidth, row.y + 1, TurnelerTheme.LINE)
-            row.extractRenderState(g, mouseX, mouseY, delta)
-        }
-        g.disableScissor()
-        if (maxScroll > 0) {
-            val thumb = maxOf(18, viewportHeight * viewportHeight / (rows.size * rowHeight + 12))
-            val y = viewportTop + (viewportHeight - thumb) * scroll / maxScroll
-            TurnelerTheme.roundedFill(g, panelLeft + panelWidth - 10, y, 3, thumb, 1, TurnelerTheme.DIM)
+        try {
+            val scale = (0.92 + 0.08 * t).toFloat()
+            g.pose().translate(width * (1 - scale) / 2, height * (1 - scale) / 2 + mixPixel(10, 0, t))
+            g.pose().scale(scale, scale)
+            Material.rect(g, x, y + 3, w, h, 20, mixPixel(0, 70, t) shl 24)
+            Material.rect(g, x, y, w, h, 20, Material.CONTAINER)
+            if (layout.compact) {
+                Material.rect(g, x, y, w, h - 46, 20, Material.SURFACE, bottom = 0)
+            } else {
+                Material.rect(g, x + layout.side, y, w - layout.side, h, 20, Material.SURFACE)
+                Symbol.SAIL.draw(g, x + 17, y + 14, 20, Material.PRIMARY)
+                Material.title(g, font, "Turneler", x + 43, y + 19, 1.28f)
+            }
+            pages.step(target, dt, 0.20)
+            val page = sheets.getValue(pages.visible)
+            chrome.forEach {
+                it.dt = dt
+                it.extractRenderState(g, mouseX, mouseY, delta)
+            }
+            page.render(g, if (settled) mouseX else -1, if (settled) mouseY else -1, delta, dt)
+            if (pages.incoming != null) {
+                val fade = 1.0 - kotlin.math.abs(2 * pages.fraction - 1)
+                val tint = blend(Material.SURFACE and 0xFFFFFF, Material.SURFACE, fade)
+                Material.rect(g, contentX, y + 2, contentW, viewportBottom - y - 2, 12, tint)
+            }
+            if (t < 1.0) {
+                Material.rect(g, x, y, w, h, 20, blend(Material.SURFACE, Material.SURFACE and 0xFFFFFF, t))
+            }
+        } finally {
+            g.pose().popMatrix()
         }
     }
-
-    private val rowHeight get() = if (page == Page.DRIVE) 44 else 52
 }

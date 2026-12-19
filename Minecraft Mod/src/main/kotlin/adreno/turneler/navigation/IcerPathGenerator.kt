@@ -1,469 +1,382 @@
 package adreno.turneler.navigation
 
+import java.util.PriorityQueue
 import kotlin.math.*
-import adreno.turneler.navigation.IcerParameter.*
 
-data class IcerProjection(
-    val point: Point2,
-    val tangent: Point2,
-    val curvature: Double,
-    val s: Double,
-    val distance: Double,
-)
-
-/** A mature knot beyond the continuously stable prefix. */
-data class IcerFrozenPoint(val index: Int, val s: Double, val point: Point2)
-
-/** A local centre line with mature knots. Width and friction belong to this terrain snapshot. */
-class IcerRoute(
-    val path: BezierPath,
-    val origin: Point2,
-    private val halfWidths: DoubleArray,
-    private val frictions: DoubleArray,
-    val reachesHorizon: Boolean = false,
-    val paintedHalfWidth: Double? = null,
-    val frozenSegments: Int = 0,
-    val frozenStart: Boolean = frozenSegments > 0,
-    val frozenTailPoints: List<IcerFrozenPoint> = emptyList(),
-) {
-    private val arcs = path.segments.map { curve ->
-        val polygon = (curve.p1 - curve.p0).length() + (curve.p2 - curve.p1).length() +
-            (curve.p3 - curve.p2).length()
-        val divisions = ceil(polygon * 8.0).toInt().coerceIn(16, 4000)
-        DoubleArray(divisions + 1).also { arc ->
-            var previous = curve.p0
-            for (i in 1..divisions) {
-                val point = curve.point(i.toDouble() / divisions)
-                arc[i] = arc[i - 1] + (point - previous).length()
-                previous = point
-            }
-        }
-    }
-    private val offsets = DoubleArray(arcs.size + 1).also { values ->
-        for (i in arcs.indices) values[i + 1] = values[i] + arcs[i].last()
-    }
-    val length: Double get() = offsets.last()
-    val frozenLength: Double get() = offsets[frozenSegments.coerceIn(0, arcs.size)]
-    private val joints: List<Double> = offsets.drop(1).dropLast(1)
-
-    private fun segmentParameter(s: Double): Pair<Int, Double> {
-        val distance = s.coerceIn(0.0, length)
-        val found = offsets.binarySearch(distance)
-        val index = if (found >= 0) found.coerceAtMost(arcs.lastIndex)
-            else (-found - 2).coerceIn(0, arcs.lastIndex)
-        val arc = arcs[index]
-        val localDistance = distance - offsets[index]
-        val sampleFound = arc.binarySearch(localDistance)
-        val sample = if (sampleFound >= 0) sampleFound.coerceAtMost(arc.lastIndex - 1)
-            else (-sampleFound - 2).coerceIn(0, arc.lastIndex - 1)
-        val fraction = ((localDistance - arc[sample]) / (arc[sample + 1] - arc[sample]).coerceAtLeast(1e-9))
-            .coerceIn(0.0, 1.0)
-        return index to ((sample + fraction) / arc.lastIndex)
-    }
-
-    /** Polyline seed, then a bounded Newton solve on each eligible cubic. */
-    fun project(position: Point2, previousS: Double = 0.0): IcerProjection {
-        var bestPoint = path.start
-        var bestTangent = path.segments.first().derivative(0.0).unit()
-        var bestS = 0.0
-        var bestDistanceSquared = Double.POSITIVE_INFINITY
-        val ordered = path.segments.indices.map { segmentIndex ->
-            val curve = path.segments[segmentIndex]
-            val minX = minOf(curve.p0.x, curve.p1.x, curve.p2.x, curve.p3.x)
-            val maxX = maxOf(curve.p0.x, curve.p1.x, curve.p2.x, curve.p3.x)
-            val minZ = minOf(curve.p0.z, curve.p1.z, curve.p2.z, curve.p3.z)
-            val maxZ = maxOf(curve.p0.z, curve.p1.z, curve.p2.z, curve.p3.z)
-            val lowerBound = (position.x - position.x.coerceIn(minX, maxX)).pow(2) +
-                (position.z - position.z.coerceIn(minZ, maxZ)).pow(2)
-            segmentIndex to lowerBound
-        }.sortedBy { it.second }
-        for ((segmentIndex, lowerBound) in ordered) {
-            if (lowerBound > bestDistanceSquared + 1e-9) continue
-            val curve = path.segments[segmentIndex]
-            val arc = arcs[segmentIndex]
-            val divisions = arc.lastIndex
-            var local = 0.0
-            var seedDistance = Double.POSITIVE_INFINITY
-            for (sample in 0 until divisions) {
-                val a = curve.point(sample.toDouble() / divisions)
-                val b = curve.point((sample + 1.0) / divisions)
-                val edge = b - a
-                val fraction = ((position - a).dot(edge) / edge.lengthSquared().coerceAtLeast(1e-12))
-                    .coerceIn(0.0, 1.0)
-                val d = (a + edge * fraction - position).lengthSquared()
-                if (d < seedDistance) {
-                    seedDistance = d
-                    local = (sample + fraction) / divisions
-                }
-            }
-            repeat(12) {
-                val delta = curve.point(local) - position
-                val derivative = curve.derivative(local)
-                val gradient = delta.dot(derivative)
-                val slope = derivative.lengthSquared() + delta.dot(curve.secondDerivative(local))
-                if (abs(slope) > 1e-9) local = (local - (gradient / slope).coerceIn(-0.2, 0.2)).coerceIn(0.0, 1.0)
-            }
-            for (candidate in listOf(0.0, local, 1.0)) {
-                val point = curve.point(candidate)
-                val d = (point - position).lengthSquared()
-                val scaled = candidate * divisions
-                val sample = scaled.toInt().coerceAtMost(divisions - 1)
-                val s = offsets[segmentIndex] + arc[sample] +
-                    (arc[sample + 1] - arc[sample]) * (scaled - sample)
-                if (d < bestDistanceSquared - 1e-9 ||
-                    (abs(d - bestDistanceSquared) <= 1e-9 && abs(s - previousS) < abs(bestS - previousS))
-                ) {
-                    bestPoint = point
-                    bestTangent = curve.derivative(candidate).unit(bestTangent)
-                    bestS = s
-                    bestDistanceSquared = d
-                }
-            }
-        }
-        return IcerProjection(bestPoint, bestTangent, curvature(bestS), bestS, sqrt(bestDistanceSquared))
-    }
-
-    private fun sample(values: DoubleArray, s: Double): Double {
-        val index = (s.coerceIn(0.0, length) / PROFILE_STEP).coerceIn(0.0, (values.size - 1).toDouble())
-        val lower = index.toInt()
-        val upper = (lower + 1).coerceAtMost(values.lastIndex)
-        return values[lower] + (values[upper] - values[lower]) * (index - lower)
-    }
-
-    fun halfWidth(s: Double) = maxOf(sample(halfWidths, s), paintedHalfWidth ?: 0.0, HULL_HALF_WIDTH)
-
-    fun friction(s: Double) = sample(frictions, s)
-
-    fun point(s: Double): Point2 {
-        val (index, local) = segmentParameter(s)
-        return path.segments[index].point(local)
-    }
-
-    /** Trim travelled geometry without refitting the remaining stable cubics. */
-    internal fun frozenSuffix(s: Double): List<CubicBezier> {
-        if (s >= frozenLength - 1e-9) return emptyList()
-        val (index, local) = segmentParameter(s)
-        return listOf(path.segments[index].suffix(local)) + path.segments.subList(index + 1, frozenSegments)
-    }
-
-    internal fun suffix(s: Double): Pair<Int, List<CubicBezier>> {
-        val (index, local) = segmentParameter(s)
-        return index to (listOf(path.segments[index].suffix(local)) + path.segments.drop(index + 1))
-    }
-
-    fun tangent(s: Double): Point2 {
-        val (index, local) = segmentParameter(s)
-        return path.segments[index].derivative(local).unit()
-    }
-
-    fun curvature(s: Double): Double {
-        val (index, local) = segmentParameter(s)
-        var curvature = path.segments[index].curvature(local)
-        // Short handles at a cubic join can create a spurious curvature spike. Measure the
-        // change of direction across a boat width there, as the Icer route model requires.
-        for (i in joints.indices) {
-            val joint = joints[i]
-            if (min((path.segments[i].p3 - path.segments[i].p2).length(),
-                    (path.segments[i + 1].p1 - path.segments[i + 1].p0).length()) >= HULL_WIDTH
-            ) continue
-            val gap = abs(s - joint)
-            if (gap >= HULL_WIDTH) continue
-            val before = tangent((joint - HULL_HALF_WIDTH).coerceAtLeast(0.0))
-            val after = tangent((joint + HULL_HALF_WIDTH).coerceAtMost(length))
-            val smooth = before.angleTo(after) / HULL_WIDTH
-            val weight = 1.0 - (gap / HULL_WIDTH).pow(4)
-            curvature += (smooth - curvature) * weight
-        }
-        return curvature
-    }
-
-    companion object {
-        const val HULL_WIDTH = 1.375
-        const val HULL_HALF_WIDTH = HULL_WIDTH / 2.0
-        const val PROFILE_STEP = 1.0
-
-        /** Width and friction must be measured on the actual output curve, including an averaged one. */
-        internal fun profiled(path: BezierPath, origin: Point2, environment: NavigationEnvironment,
-            widthLimit: Double, reachesHorizon: Boolean, paintedHalfWidth: Double? = null,
-            frozenSegments: Int = 0, frozenStart: Boolean = frozenSegments > 0,
-            frozenTailIndices: List<Int> = emptyList()): IcerRoute {
-            val geometry = IcerRoute(path, origin, doubleArrayOf(HULL_HALF_WIDTH), doubleArrayOf(0.98))
-            val count = ceil(geometry.length / PROFILE_STEP).toInt() + 1
-            val halfWidths = DoubleArray(count)
-            val frictions = DoubleArray(count)
-            fun margin(point: Point2, direction: Point2): Double {
-                var reached = 0.0
-                while (reached + 0.25 <= widthLimit && environment.ice(point + direction * (reached + 0.25))) {
-                    reached += 0.25
-                }
-                return reached
-            }
-            for (i in 0 until count) {
-                val s = (i * PROFILE_STEP).coerceAtMost(geometry.length)
-                val point = geometry.point(s)
-                val normal = geometry.tangent(s).normal()
-                halfWidths[i] = HULL_HALF_WIDTH + min(margin(point, normal), margin(point, normal * -1.0))
-                frictions[i] = environment.friction(point).coerceIn(0.05, 0.999)
-            }
-            return IcerRoute(path, origin, halfWidths, frictions, reachesHorizon, paintedHalfWidth,
-                frozenSegments, frozenStart, frozenTailIndices.map { index ->
-                    IcerFrozenPoint(index, geometry.offsets[index],
-                        if (index == path.segments.size) path.end else path.segments[index].p0)
-                })
-        }
-    }
-}
-
-/**
- * Beam trace through supported, collision-clear ice terrain. At each step, lateral probes
- * pull candidates onto the middle of their local cross-section. Cubics then smooth the trace,
- * and every resulting piece is
- * sampled against the hull footprint and collision adapter before it can be published.
- */
+/** One terrain snapshot per search. No previous search state survives a map edit. */
 class IcerPathGenerator {
-    private var settings = IcerSettings.DEFAULT
-    @Volatile var status = "waiting for ice scan"
-        private set
-
-    private fun unavailable(reason: String): IcerRoute? {
-        status = reason
-        return null
-    }
-
-    private data class Trace(
-        val point: Point2,
-        val direction: Point2,
-        val centres: List<Point2>,
-        val score: Double,
-    )
-
-    private data class CrossSection(val centre: Point2, val margin: Double, val shift: Double)
-
     fun generate(
         state: BoatState,
-        environment: NavigationEnvironment,
-        incumbent: IcerRoute? = null,
-        horizon: Double = 48.0,
+        terrain: NavigationEnvironment,
+        previous: IcerRoute?,
+        horizon: Double,
+        settings: IcerSettings = IcerSettings.DEFAULT,
+        previousS: Double = 0.0,
+    ): IcerRoute? {
+        if (!horizon.isFinite() || horizon <= 0 || !terrain.passableChord(state.position, state.position)) return null
+        val road = ArrayList<Point2>()
+        var guide = state.forward
+        var remaining = horizon
+        if (previous != null) {
+            // A drifting bow can already face the exit of the next turn. Keep the verified
+            // branch until halfway to the frontier, leaving room to repair a changed tail.
+            val foot = previous.project(state.position, previousS, state.speed)
+            if (terrain.passableChord(state.position, foot.point)) {
+                guide = foot.tangent
+                road.add(foot.point)
+                for (i in previous.points.indices) {
+                    val s = previous.distanceAt(i)
+                    if (s <= foot.s + 1e-9) continue
+                    if (s - foot.s > horizon / 2) break
+                    val p = previous.points[i]
+                    if (!terrain.passableChord(road.last(), p)) {
+                        // Make the same approach room as a hand-drawn repair.
+                        val back = max(foot.s, s - REPAIR_SAMPLES * 0.5)
+                        while (road.size > 1 && horizon - remaining > back - foot.s) {
+                            val removed = road.removeLast()
+                            remaining += (removed - road.last()).length()
+                        }
+                        guide = previous.tangent(foot.s + horizon - remaining)
+                        break
+                    }
+                    road.add(p)
+                    guide = previous.tangent(s)
+                    remaining = horizon - (s - foot.s)
+                }
+            }
+        }
+        if (road.isEmpty()) road.add(state.position)
+        val extension = findIcePath(road.last(), guide, terrain, settings, remaining)
+        if (extension != null) {
+            for (i in 1 until extension.size) {
+                val step = extension[i] - road.last()
+                val distance = step.length()
+                if (distance >= remaining) {
+                    road.add(road.last() + step * (remaining / distance))
+                    break
+                }
+                road.add(extension[i])
+                remaining -= distance
+            }
+        }
+        return checkedRoad(road, terrain, settings, terminal = false)
+    }
+
+    /** Repair blocked intervals without overwriting the user's source line or inventing a finish. */
+    fun buildRoad(
+        points: List<Point2>,
+        terrain: NavigationEnvironment,
         settings: IcerSettings = IcerSettings.DEFAULT,
     ): IcerRoute? {
-        this.settings = settings
-        val coarse = generateAtStep(state, environment, incumbent, horizon, settings[COARSE_STEP])
-        if (coarse?.reachesHorizon == true) return coarse
-        val coarseStatus = status
-        // Three-block chords can miss the only safe line through a tight, narrow turn.
-        // Retry with shorter chords before accepting a truncated trace.
-        val fine = generateAtStep(state, environment, incumbent, horizon, settings[FINE_STEP])
-        if (fine != null && (coarse == null || fine.length > coarse.length + 0.5)) return fine
-        if (coarse != null) status = coarseStatus
-        return coarse ?: fine
+        val line = sampleChords(points)
+        if (line.size < 2 || !terrain.passableChord(line.first(), line.first())) return null
+        val road = arrayListOf(line.first())
+        var i = 0
+        while (i < line.lastIndex) {
+            if (terrain.passableChord(line[i], line[i + 1])) {
+                road.add(line[++i])
+                continue
+            }
+            var end = i + 1
+            while (end < line.lastIndex && !terrain.passableChord(line[end], line[end])) end++
+            // Leave space to turn on both sides of a blockage. Never skip the destination.
+            var last = min(line.lastIndex, end + REPAIR_SAMPLES)
+            while (last > end && !terrain.passableChord(line[last], line[last])) last--
+            if (!terrain.passableChord(line[last], line[last])) return null
+            val first = (road.lastIndex - REPAIR_SAMPLES).coerceAtLeast(0)
+            val a = road[first]
+            val b = line[last]
+            val detour = findIcePath(a, (b - a).unit(), terrain, settings, (b - a).length() + REPAIR_SAMPLES, b)
+                ?: return null
+            road.subList(first, road.size).clear()
+            road.addAll(detour)
+            i = last
+        }
+        return checkedRoad(road, terrain, settings, terminal = true)
     }
 
-    private fun generateAtStep(
-        state: BoatState,
-        environment: NavigationEnvironment,
-        incumbent: IcerRoute?,
-        horizon: Double,
-        step: Double,
+    private fun checkedRoad(
+        vertices: List<Point2>,
+        terrain: NavigationEnvironment,
+        settings: IcerSettings,
+        terminal: Boolean,
     ): IcerRoute? {
-        status = "scanning ice"
-        val incumbentProjection = incumbent?.project(state.position)
-        val guide = if (incumbent != null && incumbentProjection != null && incumbentProjection.distance <= settings[INCUMBENT_DISTANCE]) {
-            incumbent.tangent((incumbentProjection.s + settings[GUIDE_DISTANCE]).coerceAtMost(incumbent.length))
-        } else null
-        val heading = guide ?: if (state.speed > settings[TRAVEL_THRESHOLD]) state.travel else state.forward
-        val start = section(state.position, heading, environment, settings[START_SEARCH], step <= settings[FINE_STEP])
-            ?: return unavailable("no hull-safe ice at start")
-        if (!environment.ice(start.centre) || !environment.clear(state.position, start.centre)) {
-            return unavailable("start to centre is blocked")
-        }
-        var beam = listOf(Trace(start.centre, heading, listOf(start.centre), 0.0))
-        var best = beam.first()
-        val steps = ceil(horizon.coerceIn(24.0, 72.0) / step).toInt()
-        for (depth in 1..steps) {
-            val next = ArrayList<Trace>(beam.size * turns.size)
-            for (trace in beam) {
-                for (angle in turns) {
-                    val direction = trace.direction.rotate(Math.toRadians(angle))
-                    val guess = trace.point + direction * step
-                    val cross = section(guess, direction, environment, settings[SECTION_SEARCH], step <= settings[FINE_STEP]) ?: continue
-                    val centre = cross.centre
-                    if ((centre - trace.point).length() > step * 1.75 ||
-                        !iceLine(trace.point, centre, environment)
-                    ) continue
-                    if (trace.centres.dropLast(2).any { (it - centre).length() < step * 0.8 }) continue
-                    val previousDistance = if (incumbent != null && incumbentProjection != null && incumbentProjection.distance <= settings[INCUMBENT_DISTANCE]) {
-                        (incumbent.point((incumbentProjection.s + depth * step).coerceAtMost(incumbent.length)) - centre)
-                            .length().coerceAtMost(4.0)
-                    } else 0.0
-                    val score = trace.score + step +
-                        settings[MARGIN_WEIGHT] * cross.margin.coerceAtMost(3.0) -
-                        settings[TURN_WEIGHT] * abs(angle) / 35.0 -
-                        settings[SHIFT_WEIGHT] * abs(cross.shift) -
-                        settings[INCUMBENT_WEIGHT] * previousDistance
-                    next += Trace(centre, direction, trace.centres + centre, score)
-                }
-            }
-            if (next.isEmpty()) break
-            // Keep spatially distinct headings so an early straight candidate does not crowd out
-            // the candidate that sees the next bend.
-            val occupied = HashSet<Triple<Int, Int, Int>>()
-            beam = next.sortedByDescending { it.score }.filter { trace ->
-                occupied.add(Triple(
-                    floor(trace.point.x).toInt(), floor(trace.point.z).toInt(),
-                    floor(atan2(trace.direction.x, trace.direction.z) / (PI / 8)).toInt(),
-                ))
-            }.take(settings.int(BEAM))
-            best = beam.maxBy { it.score }
-        }
-        if (best.centres.size < 2) return unavailable("no connected ice ahead")
-
-        val finalists = (listOf(best) + beam).distinctBy { it.centres }
-        var path: BezierPath? = null
-        var reachesHorizon = false
-        fit@ for (trim in 0 until best.centres.size - 1) {
-            for (trace in finalists) {
-                val kept = trace.centres.size - trim
-                if (kept < 2) continue
-                val candidate = smooth(trace.centres.take(kept), environment) ?: continue
-                path = candidate
-                reachesHorizon = kept == steps + 1
-                break@fit
-            }
-        }
-        val safePath = path ?: return unavailable("smoothed path hits terrain")
-        val route = IcerRoute.profiled(safePath, state.position, environment, settings[WIDTH_LIMIT], reachesHorizon)
-        status = "centre line ${"%.0f".format(route.length)} blocks"
-        return route
+        val line = sampleChords(vertices)
+        if (line.size < 2) return null
+        for (i in 1 until line.size) if (!terrain.passableChord(line[i - 1], line[i])) return null
+        return IcerRoute(line, terrain, terminal, settings)
     }
 
-    private fun section(
-        guess: Point2,
-        heading: Point2,
-        environment: NavigationEnvironment,
-        search: Double,
-        refineMargin: Boolean,
-    ): CrossSection? {
-        val normal = heading.normal()
-        fun findSeed(spacing: Double): Point2? {
-            for (i in 0..ceil(search / spacing).toInt()) {
-                for (sign in if (i == 0) listOf(0) else listOf(-1, 1)) {
-                    val candidate = guess + normal * (sign * i * spacing)
-                    if (environment.ice(candidate)) return candidate
-                }
-            }
-            return null
-        }
-        val found = findSeed(0.5) ?: findSeed(0.125) ?: return null
-        val left = iceMargin(found, normal, environment, settings[WIDTH_LIMIT], refineMargin)
-        val right = iceMargin(found, normal * -1.0, environment, settings[WIDTH_LIMIT], refineMargin)
-        val shift = ((left - right) * 0.5).coerceIn(-settings[CENTRE_SHIFT], settings[CENTRE_SHIFT])
-        val centre = found + normal * shift
-        if (!environment.ice(centre)) return null
-        return CrossSection(centre, min(left, right) + abs(shift), (centre - guess).dot(normal))
+    private class Cell(val p: Point2, val full: Boolean, val along: Double) {
+        val neighbors = ArrayList<Cell>(8)
+        var depth = -1
+        var room = Int.MAX_VALUE
+        var cost = Double.POSITIVE_INFINITY
+        var via: Cell? = null
+        var parent: Cell? = null
     }
 
-    private fun iceMargin(
-        point: Point2,
+    private data class Visit(val cell: Cell, val cost: Double) : Comparable<Visit> {
+        override fun compareTo(other: Visit) = cost.compareTo(other.cost)
+    }
+
+    private fun findIcePath(
+        start: Point2,
         direction: Point2,
-        environment: NavigationEnvironment,
-        limit: Double,
-        refine: Boolean = false,
-    ): Double {
-        var reached = 0.0
-        while (reached + 0.25 <= limit && environment.ice(point + direction * (reached + 0.25))) {
-            reached += 0.25
+        terrain: NavigationEnvironment,
+        settings: IcerSettings,
+        reach: Double,
+        goal: Point2? = null,
+    ): List<Point2>? {
+        val budget = settings.int(IcerParameter.PATH_NODE_BUDGET)
+        val side = direction.normal()
+        // On a featureless sheet the first cells to exhaust a breadth-first queue
+        // depend on neighbor ordering. Prefer a clear, supported ray with room for
+        // the hull on either side over any such artificial diagonal frontier.
+        if (goal == null) {
+            val end = start + direction * reach
+            val steps = ceil(reach * 2).toInt().coerceAtLeast(1)
+            // A transverse one-block seam reaches both banks. Count it only
+            // along this ray, never as a sideways link between parallel lanes.
+            fun interior(p: Point2): Boolean {
+                if (terrain.insideLane(p)) return true
+                for (x in firstCell(p.x)..lastCell(p.x)) for (z in firstCell(p.z)..lastCell(p.z)) {
+                    if (terrain.laneBlock(x, z)) continue
+                    val acrossZ = abs(direction.z) > abs(direction.x)
+                    val dx = if (acrossZ) 0 else 1
+                    val dz = if (acrossZ) 1 else 0
+                    if (!terrain.iceBlock(x - dx, z - dz) || !terrain.iceBlock(x + dx, z + dz)) return false
+                }
+                return true
+            }
+            if (terrain.passableChord(start, end) && (0..steps).all { i ->
+                    val p = start + direction * (reach * i / steps)
+                    interior(p) && interior(p + side * HULL_HALF) && interior(p - side * HULL_HALF)
+                }
+            ) return listOf(start, end)
         }
-        if (!refine || reached >= limit) return reached
-        var edge = min(limit, reached + 0.25)
-        repeat(4) {
-            val middle = (reached + edge) * 0.5
-            if (environment.ice(point + direction * middle)) reached = middle else edge = middle
+        // Close only the lane just behind the boat. A global half-plane would sever
+        // the returning arm of a hairpin. Repairs with a fixed goal may backtrack.
+        fun bank(sign: Int): Double {
+            var d = 0.5
+            while (d <= reach) {
+                val p = start + side * (d * sign)
+                if (!terrain.laneBlock(floor(p.x).toInt(), floor(p.z).toInt()) || !terrain.clear(p, p)) break
+                d += 0.5
+            }
+            return d
         }
-        return reached
-    }
+        val left = if (goal == null) bank(-1) else 0.0
+        val right = if (goal == null) bank(1) else 0.0
+        val sx = (start.x * 2).roundToInt()
+        val sz = (start.z * 2).roundToInt()
+        val extent = ceil(reach * 2).toInt().coerceIn(2, budget)
+        val width = 2 * extent + 1
+        // Bounded dense lookup for local roads. Sparse keys avoid quadratic allocation for distant repairs.
+        val dense = if (width <= 513) arrayOfNulls<Cell>(width * width) else null
+        val sparse = if (dense == null) HashMap<Long, Cell>() else null
+        val blocked = Cell(start, false, 0.0)
+        fun at(x: Int, z: Int): Cell? {
+            val i = x - sx + extent
+            val j = z - sz + extent
+            if (i !in 0 until width || j !in 0 until width) return null
+            val key = j.toLong() * width + i
+            val known = dense?.get(key.toInt()) ?: sparse?.get(key)
+            if (known != null) return if (known === blocked) null else known
 
-    private fun iceLine(from: Point2, to: Point2, environment: NavigationEnvironment): Boolean {
-        val delta = to - from
-        val samples = ceil(delta.length() / 0.25).toInt().coerceAtLeast(1)
-        return (0..samples).all { environment.ice(from + delta * (it.toDouble() / samples)) } &&
-            environment.clear(from, to)
-    }
-
-    private fun smooth(centres: List<Point2>, environment: NavigationEnvironment): BezierPath? {
-        val maximumOffsets = centres.indices.map { i ->
-            val direction = when (i) {
-                0 -> centres[1] - centres[0]
-                centres.lastIndex -> centres[i] - centres[i - 1]
-                else -> centres[i + 1] - centres[i - 1]
-            }.unit()
-            val normal = direction.normal()
-            val room = min(iceMargin(centres[i], normal, environment, settings[WIDTH_LIMIT]),
-                iceMargin(centres[i], normal * -1.0, environment, settings[WIDTH_LIMIT]))
-            (room * settings[SMOOTH_ROOM]).coerceIn(settings[SMOOTH_MIN], settings[SMOOTH_MAX])
+            val p = Point2(x * 0.5, z * 0.5)
+            val delta = p - start
+            val along = delta.dot(direction)
+            val closed = goal == null && along < -0.25 && along > -1.25 && delta.dot(side) in -left..right
+            var open = !closed
+            // Keep lane centres on the interior grid. At a shared corner, the hull
+            // can transition between diagonally touching tiles without losing support.
+            if (open) for (u in ((x - 1) shr 1)..(x shr 1)) for (v in ((z - 1) shr 1)..(z shr 1)) {
+                if (!terrain.laneBlock(u, v)) open = false
+            }
+            if (!closed && !open && x % 2 == 0 && z % 2 == 0) {
+                val u = x / 2
+                val v = z / 2
+                open = terrain.iceBlock(u - 1, v - 1) && terrain.iceBlock(u, v) ||
+                    terrain.iceBlock(u - 1, v) && terrain.iceBlock(u, v - 1)
+            }
+            val cell = if (open && terrain.clear(p, p)) Cell(p, terrain.insideLane(p), along) else blocked
+            if (dense != null) dense[key.toInt()] = cell else sparse!![key] = cell
+            return if (cell === blocked) null else cell
         }
-        // The cross-sections are sampled only three blocks apart. Block edges can move their
-        // measured middle left and right without the ice corridor actually bending. Fit a
-        // longer curve through filtered anchors, then fall back to shorter spans in tight ice.
-        for ((passes, stride) in listOf(settings.int(SMOOTH_PASSES) to settings.int(ANCHOR_STRIDE),
-            settings.int(SMOOTH_PASSES) / 2 to max(1, settings.int(ANCHOR_STRIDE) - 1),
-            settings.int(SMOOTH_PASSES) / 4 to min(2, settings.int(ANCHOR_STRIDE)),
-            min(1, settings.int(SMOOTH_PASSES)) to 1, 0 to 1)) {
-            var filtered = centres
-            repeat(passes) {
-                filtered = filtered.indices.map { i ->
-                    when (i) {
-                        0, filtered.lastIndex -> filtered[i]
-                        else -> (filtered[i - 1] + filtered[i] * 2.0 + filtered[i + 1]) * 0.25
+
+        var seed: Cell? = null
+        var nearest = Double.POSITIVE_INFINITY
+        for (x in sx - 2..sx + 2) for (z in sz - 2..sz + 2) {
+            val cell = at(x, z) ?: continue
+            val d = (start - cell.p).lengthSquared()
+            if (d < nearest && terrain.passableChord(start, cell.p)) {
+                seed = cell
+                nearest = d
+            }
+        }
+        val root = seed ?: return null
+        root.depth = 0
+        val queue = arrayListOf(root)
+        val banks = ArrayDeque<Cell>()
+        var goalCell: Cell? = null
+        var k = 0
+        while (k < queue.size) {
+            if (Thread.currentThread().isInterrupted) return null
+            val p = queue[k++]
+            val x = (p.p.x * 2).toInt()
+            val z = (p.p.z * 2).toInt()
+            if (goal != null && goalCell == null && (p.p - goal).lengthSquared() <= 0.125 &&
+                terrain.passableChord(p.p, goal)
+            ) goalCell = p
+            val centre = x % 2 != 0 && z % 2 != 0
+            var adjacent = 0
+            fun dry(u: Int, v: Int) = !terrain.laneBlock((x shr 1) + u, (z shr 1) + v)
+            for (i in 0 until (if (centre) STEPS.size else 8)) {
+                val (dx, dz) = STEPS[i]
+                val staggered = i >= 8
+                var q = if (staggered) null else at(x + dx, z + dz)
+                // A staggered link is for a missing straight landing only.
+                // Otherwise it can cut across the divider of a return lane.
+                if (q == null && centre && (if (staggered)
+                        dry(dx / 2 * 2, dz / 2 * 2) && dry(dx / 2, dz / 2) && dry(dx.sign, dz.sign)
+                    else dry(dx, dz))) {
+                    // Follow the local approach around bends, without jumping sideways
+                    // into a parallel lane or back across the starting cut.
+                    var back = p
+                    while (max(abs(p.p.x - back.p.x), abs(p.p.z - back.p.z)) < REPAIR_SAMPLES * 0.5) {
+                        back = back.via ?: break
+                    }
+                    val approach = if (back === root) direction else p.p - back.p
+                    val step = Point2(dx.toDouble(), dz.toDouble())
+                    if (goal != null || step.dot(approach) > abs(step.cross(approach)) + 1e-9) {
+                        val scale = if (staggered) 2 else 4
+                        val land = at(x + scale * dx, z + scale * dz)
+                        if (land != null && (goal != null || land.along >= -0.25 || p.along <= -1.25)) q = land
                     }
                 }
-            }
-            val indices = mutableListOf(0)
-            var index = stride
-            while (index < filtered.lastIndex && filtered.lastIndex - index > stride / 2) {
-                indices += index
-                index += stride
-            }
-            indices += filtered.lastIndex
-            val anchors = indices.map(filtered::get)
-            val tangents = anchors.indices.map { i ->
-                when (i) {
-                    0 -> anchors[1] - anchors[0]
-                    anchors.lastIndex -> anchors[i] - anchors[i - 1]
-                    else -> (anchors[i + 1] - anchors[i - 1]) * 0.5
+                if (q == null || !terrain.passableChord(p.p, q.p)) continue
+                if (q.depth < 0) {
+                    if (queue.size >= budget || p.depth >= extent ||
+                        goalCell != null && p.depth >= goalCell.depth + 4
+                    ) continue
+                    q.depth = p.depth + 1
+                    q.via = p
+                    queue.add(q)
                 }
+                if (abs(q.p.x - p.p.x) <= 0.5 && abs(q.p.z - p.p.z) <= 0.5) adjacent++
+                p.neighbors.add(q)
             }
-            for (fraction in listOf(1.0, 0.75, 0.5, 0.25)) {
-                val segments = (0 until anchors.lastIndex).map { i ->
-                    val scale = fraction * settings[HANDLE_SCALE]
-                    CubicBezier(anchors[i], anchors[i] + tangents[i] * (scale / 3.0),
-                        anchors[i + 1] - tangents[i + 1] * (scale / 3.0), anchors[i + 1])
-                }
-                val path = BezierPath(segments)
-                // A safe curve can still shave the inside of a narrow bend and leave no room
-                // for the hull. Keep it close to the measured middle when the ice is narrow.
-                if (centres.indices.any { i ->
-                        (path.point(path.closest(centres[i])) - centres[i]).length() > maximumOffsets[i]
-                    }
-                ) continue
-                if (segments.all { curve ->
-                        val samples = ceil(((curve.p1 - curve.p0).length() +
-                            (curve.p2 - curve.p1).length() + (curve.p3 - curve.p2).length()) / 0.2)
-                            .toInt().coerceAtLeast(2)
-                        var previous = curve.p0
-                        (1..samples).all { sample ->
-                            val point = curve.point(sample.toDouble() / samples)
-                            val safe = environment.ice(point) && environment.clear(previous, point)
-                            previous = point
-                            safe
-                        }
-                    }
-                ) return path
+            if (adjacent < 8) {
+                p.room = 1
+                banks.addLast(p)
             }
         }
-        return null
+        if (goal != null && goalCell == null) return null
+        while (banks.isNotEmpty()) {
+            val p = banks.removeFirst()
+            for (q in p.neighbors) if (q.room > p.room + 1) {
+                q.room = p.room + 1
+                banks.addLast(q)
+            }
+        }
+
+        val bankCost = settings[IcerParameter.BANK_COST]
+        val partialCost = settings[IcerParameter.PARTIAL_COST]
+        val heap = PriorityQueue<Visit>()
+        root.cost = 0.0
+        heap.add(Visit(root, 0.0))
+        var end = root
+        var frontier = root
+        var best = Double.NEGATIVE_INFINITY
+        while (heap.isNotEmpty()) {
+            val (p, cost) = heap.remove()
+            if (cost > p.cost) continue
+            if (goalCell === p) {
+                end = p
+                break
+            }
+            if (goal == null) {
+                if (p.along > 0 && (p.depth > frontier.depth ||
+                        p.depth == frontier.depth && p.along > frontier.along)) frontier = p
+                val score = p.depth + (p.along - p.cost) / (1 + p.depth) - if (p.full) 0.0 else partialCost
+                if (score > best) {
+                    end = p
+                    best = score
+                }
+            }
+            for (q in p.neighbors) {
+                val ds = (q.p - p.p).length() * 2
+                val newCost = cost + ds * (1 + bankCost / q.room / q.room + if (q.full) 0.0 else partialCost)
+                if (newCost < q.cost) {
+                    q.cost = newCost
+                    q.parent = p
+                    heap.add(Visit(q, newCost))
+                }
+            }
+        }
+        // A short narrow lane can score below the stationary root at every node.
+        if (goal == null && (end === root || end.along <= 0 && end.depth < frontier.depth)) end = frontier
+        if (end === root && goal == null) return null
+        val raw = ArrayList<Point2>()
+        if (goal != null && goal != end.p) raw.add(goal)
+        var p: Cell? = end
+        while (p != null) {
+            raw.add(p.p)
+            p = p.parent
+        }
+        if (root.p != start) raw.add(start)
+        raw.reverse()
+        repeat(settings.int(IcerParameter.SMOOTH_PASSES)) {
+            for (i in 1 until raw.lastIndex) {
+                val a = raw[i - 1]
+                val b = raw[i + 1]
+                val q = raw[i] * 0.5 + (a + b) * 0.25
+                if (terrain.insideLane(q) && terrain.passableChord(a, q) && terrain.passableChord(q, b)) raw[i] = q
+            }
+        }
+        return simplify(raw, terrain)
     }
 
-    private val turns get() = listOf(-35, -23, -12, 0, 12, 23, 35).map {
-        it * settings[TURN_RANGE] / 35.0
+    private fun simplify(raw: List<Point2>, terrain: NavigationEnvironment): List<Point2> {
+        val result = arrayListOf(raw.first())
+        val ends = ArrayDeque<Int>()
+        ends.addLast(raw.lastIndex)
+        var i = 0
+        while (ends.isNotEmpty()) {
+            val j = ends.last()
+            val a = raw[i]
+            val d = raw[j] - a
+            val d2 = d.lengthSquared()
+            var split = (i + j) / 2
+            var worst = 0.0
+            for (k in i + 1 until j) {
+                val delta = raw[k] - a
+                val t = if (d2 == 0.0) 0.0 else (delta.dot(d) / d2).coerceIn(0.0, 1.0)
+                val error = (delta - d * t).lengthSquared()
+                if (error > worst) {
+                    worst = error
+                    split = k
+                }
+            }
+            if (j > i + 1 && (worst > (HULL_HALF / 3).pow(2) || !terrain.passableChord(a, raw[j]))) {
+                ends.addLast(split)
+            } else {
+                if (d2 > 1e-18) result.add(raw[j])
+                i = ends.removeLast()
+            }
+        }
+        return result
+    }
+
+    private fun NavigationEnvironment.passableChord(a: Point2, b: Point2) = clear(a, b) && supportedSweep(a, b)
+
+    private companion object {
+        const val REPAIR_SAMPLES = 8
+        // Eight half-grid neighbors followed by staggered landings across a missing tile.
+        val STEPS = arrayOf(
+            -1 to -1, -1 to 0, -1 to 1, 0 to -1, 0 to 1, 1 to -1, 1 to 0, 1 to 1,
+            1 to 2, -1 to 2, 1 to -2, -1 to -2, 2 to 1, -2 to 1, 2 to -1, -2 to -1,
+        )
     }
 }

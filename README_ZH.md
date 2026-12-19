@@ -1,89 +1,39 @@
 # Icer
 
-**Icer** 是 Minecraft 26.2 冰船自动驾驶控制器
-这个仓库包含 Mod 本体实现、可移植的算法工程知识，
-以及同一套控制器的浏览器沙盒。
+[English](README.md) · [模组安装与设置](Minecraft%20Mod/README.md) · [驾驶算法](Agents/skills/icer/SKILL.md)
 
-冰船没有侧向抓地力——每次转向都是漂移。Icer 正是围绕这个事实设计的，而不是"带转向角的汽车"模型：
-先在世界里生成一条支承整船冰面的三次贝塞尔中心线，再用逐 tick 实测的 W/A/S/D 控制器，把同一份推力
-预算同时分配给弯道加速和角速度反打。没有人为设定的最高速度，也没有目标速度。
+Icer 用 W、A、S、D 驾驶 Minecraft 冰船。绿色线告诉船赛道往哪走，蓝色线显示按当前计划会滑到哪里。两条线在宽弯里分开是正常的。船可以借用两边的冰面，减少为了追线而反复修正方向的次数。
 
-[English README](README.md)
+## 在游戏中使用 Turneler
 
-## 仓库里有什么
+[Turneler](Minecraft%20Mod) 是 Minecraft Java 版 **26.3** 的 Fabric 客户端模组。需要 Java 25、Fabric Loader 0.19.5 或更新版本、匹配游戏版本的 Fabric API 和 Fabric Language Kotlin。
 
-| 路径 | 是什么 | 有什么用 |
-| --- | --- | --- |
-| [`Minecraft Mod/`](Minecraft%20Mod) | Mod 本体 —— **Turneler**，Minecraft 26.2 客户端 Fabric Mod（Kotlin，JDK 25） | 让船自动沿连通的冰面行驶，并在游戏内调参 |
-| [`Agents/skills/icer/`](Agents/skills/icer) | `SKILL.md` —— 独立的 **Icer 算法规范**（中文） | 在仓库之外复现、移植或调试这套控制器，不依赖 Minecraft 与本仓库任何代码 |
-| [`Agents/skills/Minecraft26.2-IceBoat-Physics-Engineer/`](Agents/skills/Minecraft26.2-IceBoat-Physics-Engineer) | `SKILL.md` —— **Minecraft 26.2 船体动力学工程协议**（英文） | 把原版模型搞对：tick 顺序、阻尼、控制输入、摩擦表、侧滑角与转动记忆 |
-| [`Website/`](Website) | `index.html` —— 单文件、零依赖的 **冰面编辑器与控制器沙盒**（"冰面编辑器"） | 在浏览器里画赛道、摆船位，逐 tick 看控制器如何求解推力 |
-| `LICENSE`、`.gitignore` | MIT 许可证与仓库忽略规则 | — |
+1. 从仓库根目录进入 `Minecraft Mod`。在 Windows PowerShell 运行 `.\gradlew.bat build`，在 Linux 或 macOS 运行 `./gradlew build`。
+2. 把生成的 `build/libs/turneler-1.0.0.jar` 放入游戏的 `mods` 文件夹。文件名带 `sources` 的是源码包。
+3. 进入世界，按 **右 Shift** 查看自动驾驶开关。新配置默认开启。把船头对准想走的方向，再坐到驾驶位。按 **Esc** 保存设置。
 
-## `Minecraft Mod/` —— Turneler
+找不到安全输入时，模组会松键。船仍会靠惯性滑行。小地图中蓝色代表冰，灰蓝色代表冰间细缝或标线，橙色代表障碍，棋盘格代表未知地形。详见[调校说明](Minecraft%20Mod/docs/tuning.md)。
 
-Minecraft 26.2 的客户端 Fabric Mod（`minecraft_version=26.2`、`loader_version=0.19.5`、
-Fabric API `0.159.0+26.2`、Mod 版本 `1.0.0`）。按 **右 Shift** 打开设置，**Esc** 关闭。
+## 在浏览器里试跑
 
-行为简述：
+下载完整的 [Website](Website) 文件夹，保留脚本和 `vendor` 目录，打开 [index.html](Website/index.html)。导入 [lookahead_map.json](Website/lookahead_map.json)，点击「自动」沿手绘路线试跑。要让船自己找路，调整船位和朝向后点击「自动+路径」。可导出地图和按键序列再回放。
 
-- 只有一个自动驾驶：沿"整船压冰"的中心线走本地路线；没有模式切换，也没有外部模型服务。
-- 一个守护线程扫描地形并拟合连通的贝塞尔段；发布前按前进弧长对齐、对最近 20 个**实际 tick** 的原始路线
-  逐点取算术平均。拿到完整窗口贡献的点会被固定为稳定前缀；刷新时保留该前缀、只替换不稳定的尾段，并对
-  整船压冰与扫掠碰撞重新校验。
-- 控制器每个 tick 读取**阻尼之后**的实测速度与角速度，同时给出 W/A/S/D。它会挑选冰面安全的预瞄点、
-  在滑行窗口内预判弯道、把冰面自然阻尼从所需制动力中扣掉，并对残余转动做角速度反打。
-- 绿色世界线是路线，白点与琥珀色箭头是当前目标；紧凑状态浮层显示运行状态、速度与实际按键。路线绘制与
-  浮层位置可配置；设置持久化在 `config/turneler.json`。
-- 适用范围是水平面上的诊断模型：浮水、垂直运动、实体碰撞、服务端纠偏不在模型内；被阻挡的运动直接拒绝，
-  不模拟贴墙滑动。
+网页使用 26.2 水平物理模型。模组读取 26.3 游戏中的实际地形。两端各自实现驾驶算法，网页用时不能直接当成游戏成绩。
 
-目录与命令：
+## 宽道和窄道有什么区别
 
-```text
-src/main/kotlin/adreno/turneler/navigation/   平台无关的几何、IcerPathGenerator、IcerController
-src/client/kotlin/adreno/turneler/client/     客户端入口、BoatPilot、MinecraftTerrain、HUD、界面
-src/client/java/.../mixin/                    Java 客户端 mixin
-src/test/kotlin/                              JUnit 5 几何、控制器、调参与配置测试
-docs/boat-physics-26.2.md                     带源码锚点的原版物理与模型边界
-docs/tuning.md                                面向使用的调参参考
-AGENTS.md                                     目录、硬性约束与开发约定
-```
+沿路线左右各测最多 8 格，取整船都能压在冰上且不会撞到障碍的较短距离。留出 1.5 格修正空间后，余量越大，偏离参考线的扣分越少。窄道和借墙转弯附近保留原力度。船底有一部分仍压着冰就可能通过窄段，实际移动仍检查整段支撑和碰撞。
 
-```text
-./gradlew build        ./gradlew test        ./gradlew runClient
-```
+- [Icer 技能](Agents/skills/icer) 介绍找路、按键搜索和验证步骤。
+- [26.2 冰船物理技能](Agents/skills/Minecraft26.2-IceBoat-Physics-Engineer) 介绍阻尼、转向与推力。
+- [模组物理说明](Minecraft%20Mod/docs/boat-physics-26.2.md) 说明模型依据和适用范围。水面、台阶、实体和服务器纠正都可能改变实际轨迹。
 
-需要 JDK 25 或更新版本；产物是 `build/libs/turneler-1.0.0.jar`。`navigation` 包必须保持不导入
-`net.minecraft.*`，世界访问统一走 `NavigationEnvironment`。完整说明与约定见
-[`Minecraft Mod/README.md`](Minecraft%20Mod/README.md) 和
-[`Minecraft Mod/AGENTS.md`](Minecraft%20Mod/AGENTS.md)。
+## 验证
 
-> CI 工作流位于 `Minecraft Mod/.github/workflows/build.yml`。GitHub 只读取仓库**根目录**的
-> `.github/workflows/`，所以它以原样跟着项目存放，不会被自动触发。
+在仓库根目录使用 Node.js 26 运行 `node --test --test-isolation=none Website/harness/*.test.mjs`。网页测试覆盖手绘和自动找路、狭窄冰道、碰撞、宽道用时与按键回放。
 
-## `Agents/skills/` —— 可移植的知识
-
-- **`icer`** —— 把算法写成独立规范：状态与坐标系约定、每 tick 的真实动力学、预瞄点选择、由曲率与侧滑
-  决定船头推力、途经各个船头角度的 W 累计、预弯制动、角速度反打与 WASD 决策。明确写明它不是轨迹搜索、
-  不是 MPPI、也不是汽车转向模型；系数需要在目标赛道上重新验证。
-- **`Minecraft26.2-IceBoat-Physics_Engineer`** —— 适用于任何 26.2 船体动力学模型、预测器、控制器、
-  规划器或模拟器的工程协议，含完整的原版船体模型（tick 顺序、阻尼、控制输入、摩擦表）以及朴素转向模型
-  会搞错的侧滑角／转动记忆数学。
-
-两者都按 agent skill 的形式打包（`SKILL.md` 带 `name`/`description` front matter），放进 agent 的
-skill 目录即可在涉及船体物理时被加载。
-
-## `Website/` —— 冰面编辑器
-
-`index.html` 是自包含的单文件，没有构建步骤、没有外部脚本。用浏览器打开即可：
-
-- 绘制方块（蓝冰、浮冰、普通冰）并放置船位，
-- 运行控制器，逐帧或按倍速回放生成的按键序列（0.25×–8×），
-- 查看中间过程：速度分解、船体／侧向停止距离、目标与实际推力、累计 W 求解过程、候选解与搜索收敛、
-  路线投影与横向偏差、贝塞尔轴线与冰面采样、接触方块与摩擦、阻尼与速度更新、释放按键后的滑行预测，
-- 以 JSON 导入／导出赛道。
+模组构建包含 JUnit 测试。查看 `Minecraft Mod/build/icer/combined.csv` 可对比三种冰面、手绘和自动路线、保留与拆除掉头墙的 12 种组合。每秒按 20 刻换算。两套测试均可在游戏外运行。
 
 ## 许可证
 
-根目录为 MIT，见 [LICENSE](LICENSE)；`Minecraft Mod/` 内保留项目模板自带的 CC0 许可证文件。
+项目采用 [MIT](LICENSE)。随网页提供的 TensorFlow.js 使用 [Apache 2.0](Website/vendor/TENSORFLOWJS_LICENSE.txt)。

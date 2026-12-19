@@ -4,145 +4,176 @@ import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import java.nio.file.Files
 import java.nio.file.Path
+import java.security.MessageDigest
 import kotlin.math.*
 
-/** Discrete keys on tile ice; report both key shares and per-tick duties, including drift safety. */
+/** Combined three-block course exported from the lab. The automatic driver never sees the reference. */
 class IcerRegressionTest {
-    @Test fun representativeTileTracksFinishOnBothIceFrictions() {
-        val results = IcerRegression.measure { route, environment ->
-            val controller = IcerController()
-            val drive: (BoatState, Long) -> BoatInput =
-                { state, tick -> controller.next(state, environment, route, tick = tick) }
-            drive
-        }
-        IcerRegression.write("icer-regression.csv", results)
-        for (result in results) {
-            assertTrue(result.reached, "$result")
-            assertEquals(0, result.offIce, "$result")
-            assertEquals(0, result.centreOffIce, "$result")
-            assertTrue(result.maxError < result.trackWidth, "$result")
-            assertTrue(result.longestS < 10, "$result")
-        }
-        val keyTotal = results.sumOf { it.w + it.a + it.s + it.d }.toDouble()
-        assertTrue(results.sumOf { it.w } / keyTotal > 0.6, "aggregate W share")
-        assertTrue(results.sumOf { it.s } / keyTotal < 0.2, "aggregate S share")
-    }
-}
+    private val fixture = javaClass.getResource("/combined-3.txt")!!.readText().replace("\r\n", "\n")
+    private val ice = HashSet<Pair<Int, Int>>()
+    private val boxes = ArrayList<IceObstacle>()
+    private val vertices = ArrayList<Point2>()
+    private val dir = Path.of("build", "icer")
+    private val csv = dir.resolve("combined.csv")
 
-internal object IcerRegression {
-    data class Result(
-        val name: String, val friction: Double, val reached: Boolean, val ticks: Int, val trackWidth: Double,
-        val w: Int, val a: Int, val s: Int, val d: Int, val longestS: Int,
-        val offIce: Int, val centreOffIce: Int, val maxError: Double, val rmsError: Double,
-        val totalYaw: Double, val turnChanges: Int, val adjacentCounterTurns: Int,
-    ) {
-        private val keyTotal get() = (w + a + s + d).coerceAtLeast(1).toDouble()
-        val wShare get() = w / keyTotal
-        val sShare get() = s / keyTotal
-        val wDuty get() = w.toDouble() / ticks
-        val sDuty get() = s.toDouble() / ticks
-        fun csv() = listOf(name, friction, reached, ticks, w, a, s, d, wShare, sShare, wDuty, sDuty,
-            longestS, offIce, centreOffIce, maxError, rmsError, totalYaw, turnChanges, adjacentCounterTurns).joinToString(",")
-    }
-
-    private fun line(a: Point2, b: Point2) = CubicBezier(a, a + (b - a) * (1.0 / 3.0),
-        a + (b - a) * (2.0 / 3.0), b)
-
-    fun measure(factory: (IcerRoute, NavigationEnvironment) -> (BoatState, Long) -> BoatInput): List<Result> {
-        val handle = 18.0 * 4.0 / 3.0 * tan(PI / 8.0)
-        val tracks = listOf(
-            Triple("narrow-straight", BezierPath(line(Point2.ZERO, Point2(0.0, 100.0))), 1.5),
-            Triple("quarter-turn", BezierPath(listOf(
-                line(Point2.ZERO, Point2(0.0, 18.0)),
-                CubicBezier(Point2(0.0, 18.0), Point2(0.0, 18.0 + handle),
-                    Point2(18.0 - handle, 36.0), Point2(18.0, 36.0)),
-                line(Point2(18.0, 36.0), Point2(60.0, 36.0)),
-            )), 3.0),
-            Triple("alternating-bends", BezierPath(listOf(
-                line(Point2.ZERO, Point2(0.0, 12.0)),
-                CubicBezier(Point2(0.0, 12.0), Point2(0.0, 27.0), Point2(18.0, 27.0), Point2(18.0, 42.0)),
-                CubicBezier(Point2(18.0, 42.0), Point2(18.0, 57.0), Point2(-8.0, 57.0), Point2(-8.0, 72.0)),
-                line(Point2(-8.0, 72.0), Point2(-8.0, 105.0)),
-            )), 5.0),
-        )
-        return tracks.flatMap { (name, path, width) ->
-            val geometry = IcerRoute(path, path.start, doubleArrayOf(width), doubleArrayOf(0.98))
-            // The finish plane is a checkpoint on continuing ice, not the physical ice edge.
-            // This controller has no endpoint speed cap and crossing it need not stop the boat.
-            val samples = (0..ceil(geometry.length / 0.25).toInt()).map { geometry.point(it * 0.25) } +
-                (1..16).flatMap { i -> listOf(path.start - geometry.tangent(0.0) * (i * 0.25),
-                    path.end + geometry.tangent(geometry.length) * (i * 0.25)) }
-            listOf(0.98, 0.989).map { friction ->
-                val environment = object : NavigationEnvironment {
-                    override fun iceBlock(x: Int, z: Int): Boolean {
-                        val centre = Point2(x + 0.5, z + 0.5)
-                        return samples.any { (centre - it).lengthSquared() <= width * width }
+    init {
+        var section = ""
+        for (line in fixture.lines()) {
+            if (line.startsWith('[')) section = line
+            else if (line.isNotBlank() && !line.startsWith('#')) {
+                val p = line.split(" ").map(String::toDouble)
+                when (section) {
+                    "[ice]" -> for (x in p.drop(1)) ice.add(x.toInt() to p[0].toInt())
+                    "[obstacles]" -> boxes.add(IceObstacle(p[0], p[1], p[2], p[3]))
+                    "[cubics]" -> {
+                        val curve = CubicBezier(Point2(p[0], p[1]), Point2(p[2], p[3]),
+                            Point2(p[4], p[5]), Point2(p[6], p[7]))
+                        val n = ceil(((curve.p1 - curve.p0).length() + (curve.p2 - curve.p1).length() +
+                            (curve.p3 - curve.p2).length()) * 2).toInt()
+                        for (i in (if (vertices.isEmpty()) 0 else 1)..n) vertices.add(curve.point(i.toDouble() / n))
                     }
-                    override fun ice(position: Point2): Boolean {
-                        val half = IcerRoute.HULL_HALF_WIDTH
-                        return (floor(position.x - half).toInt()..floor(Math.nextDown(position.x + half)).toInt()).all { x ->
-                            (floor(position.z - half).toInt()..floor(Math.nextDown(position.z + half)).toInt()).all { z ->
-                                iceBlock(x, z)
-                            }
-                        }
-                    }
-                    override fun clear(from: Point2, to: Point2) = true
-                    override fun friction(position: Point2) = friction
                 }
-                val route = IcerRoute.profiled(path, path.start, environment, 8.0, false)
-                val drive = factory(route, environment)
-                var state = BoatState(path.start, Point2.ZERO, atan2(-route.tangent(0.0).x, route.tangent(0.0).z), 0.0)
-                var ticks = 0
-                var reached = false
-                var w = 0; var a = 0; var s = 0; var d = 0
-                var runS = 0; var longestS = 0; var offIce = 0; var centreOffIce = 0
-                var maxError = 0.0; var squaredError = 0.0; var totalYaw = 0.0
-                var lastTurn = 0; var previousTurn = 0; var changes = 0; var adjacent = 0
-                var progress = 0.0
-                for (tick in 0 until 500) {
-                    val measured = IcerPhysics.damp(state, environment.friction(state.position))
-                    val input = drive(measured, tick.toLong())
-                    if (input.forward) w++
-                    if (input.left) a++
-                    if (input.backward) s++
-                    if (input.right) d++
-                    runS = if (input.backward) runS + 1 else 0
-                    longestS = max(longestS, runS)
-                    val turn = (if (input.right) 1 else 0) - (if (input.left) 1 else 0)
-                    if (turn != 0) {
-                        if (lastTurn != 0 && lastTurn != turn) changes++
-                        if (previousTurn == -turn) adjacent++
-                        lastTurn = turn
-                    }
-                    previousTurn = turn
-                    val moved = IcerPhysics.moveAfterDamping(measured, input)
-                    totalYaw += abs(Math.toDegrees(atan2(sin(moved.yaw - state.yaw), cos(moved.yaw - state.yaw))))
-                    state = moved
-                    val projection = route.project(state.position, progress)
-                    progress = projection.s
-                    val lateralError = (state.position - projection.point).dot(projection.tangent.normal())
-                    maxError = max(maxError, abs(lateralError))
-                    squaredError += lateralError * lateralError
-                    if (!environment.ice(state.position)) offIce++
-                    if (!environment.iceBlock(floor(state.position.x).toInt(), floor(state.position.z).toInt())) centreOffIce++
-                    ticks++
-                    val endOffset = state.position - path.end
-                    if (progress >= route.length - 1.0 && endOffset.length() < width &&
-                        endOffset.dot(route.tangent(route.length)) >= 0.0) {
-                        reached = true
-                        break
-                    }
-                    if (offIce > 0) break
-                }
-                Result(name, friction, reached, ticks, width, w, a, s, d, longestS, offIce, centreOffIce,
-                    maxError, sqrt(squaredError / ticks), totalYaw, changes, adjacent)
             }
         }
     }
 
-    fun write(filename: String, results: List<Result>) {
-        Files.createDirectories(Path.of("build"))
-        val header = "track,friction,reached,ticks,W,A,S,D,W_share,S_share,W_duty,S_duty,longest_S,off_ice,centre_off_ice,max_lateral_error,rms_lateral_error,total_yaw,AD_changes,adjacent_counter_turns"
-        Files.writeString(Path.of("build", filename), header + "\n" + results.joinToString("\n") { it.csv() } + "\n")
+    private fun terrain(friction: Float, wall: Boolean, xs: IntRange = -80..190, zs: IntRange = -80..190): IceTerrain {
+        val map = IceTerrain.Builder(xs, zs)
+        for (x in xs) for (z in zs) {
+            val onIce = (x to z) in ice
+            map.floor(x, z, onIce, if (onIce) friction else 0.6f)
+        }
+        for (box in boxes) if (wall || box.minX < 108.0) map.obstacle(box)
+        return map.build()
+    }
+
+    private fun sha(data: String) = java.util.HexFormat.of().formatHex(
+        MessageDigest.getInstance("SHA-256").digest(data.toByteArray()))
+
+    // Independent oracle includes entering and trailing edges and all intervening open intervals.
+    private fun supported(a: Point2, b: Point2): Boolean {
+        val cuts = sortedSetOf(0.0, 1.0)
+        fun axis(start: Double, end: Double) {
+            if (start == end) return
+            for (h in listOf(-0.6875, 0.6875)) {
+                for (k in ceil(min(start, end) + h).toInt()..floor(max(start, end) + h).toInt()) {
+                    cuts.add(((k - h - start) / (end - start)).coerceIn(0.0, 1.0))
+                }
+            }
+        }
+        axis(a.x, b.x)
+        axis(a.z, b.z)
+        var last = 0.0
+        for (cut in cuts) {
+            for (t in listOf(cut, (last + cut) / 2)) {
+                val p = a + (b - a) * t
+                if ((floor(p.x - 0.6875).toInt() until ceil(p.x + 0.6875).toInt()).none { x ->
+                    (floor(p.z - 0.6875).toInt() until ceil(p.z + 0.6875).toInt()).any { z -> (x to z) in ice }
+                }) return false
+            }
+            last = cut
+        }
+        return true
+    }
+
+    private fun runCourse(material: String, automatic: Boolean, wall: Boolean): Boolean {
+        val id = "$material-${if (automatic) "auto" else "drawn"}-${if (wall) "wall" else "open"}"
+        val friction = if (material == "blue") 0.989f else 0.98f
+        val map = terrain(friction, wall)
+        var window = map
+        var anchor: Pair<Int, Int>? = null
+        val reference = IcerRoute(vertices, map, terminal = true)
+        val drawn = IcerPathGenerator().buildRoad(vertices, map)!!
+        val pilot = LocalPilot()
+        val driver = pilot.controller
+        val start = BoatState(vertices.first(), Point2.ZERO, 0.0, 0.0)
+        var state = start
+        var progress = 0.0
+        var peak = 0.0
+        var sum = 0.0
+        var partial = 0
+        var centre = 0
+        var off = 0
+        var arrived = false
+        var far = false
+        var returning = false
+        val tape = arrayListOf<BoatInput>()
+        val states = arrayListOf<BoatState>()
+        val impacts = arrayListOf<String>()
+        val timings = arrayListOf<Double>()
+        val trace = StringBuilder("tick,x,z,vx,vz,yaw,omega,input,progress,error,support,status,routeX,routeZ\n")
+        for (tick in 0L until 800L) {
+            val measured = IcerPhysics.damp(state, map.friction(state.position))
+            if (automatic) {
+                val tile = (floor(state.position.x).toInt() and -8) to (floor(state.position.z).toInt() and -8)
+                if (tile != anchor) {
+                    anchor = tile
+                    window = terrain(friction, wall, tile.first - 51..tile.first + 58, tile.second - 51..tile.second + 58)
+                }
+            }
+            val before = System.nanoTime()
+            val input = if (automatic) pilot.next(measured, window, IcerSettings.DEFAULT, 48, tick)
+                else driver.next(measured, map, drawn, tick = tick)
+            timings.add((System.nanoTime() - before) / 1e6)
+            val previous = state
+            state = IcerPhysics.resolve(measured, input, map)!!
+            if (!supported(previous.position, state.position)) off++
+            val contact = Support.at(map, state.position)
+            if (contact == Support.PARTIAL) partial++
+            if (contact == Support.CENTRE_OUT) centre++
+            val p = state.position
+            val query = reference.project(p, progress, (p - previous.position).length())
+            progress = query.s
+            val error = abs(query.tangent.cross(p - query.point))
+            peak = max(peak, error)
+            sum += error * error
+            val incoming = IcerPhysics.moveAfterDamping(measured, input)
+            if (state.velocity.x == 0.0 && incoming.velocity.x != 0.0)
+                impacts.add("${tick + 1}/${Math.toDegrees(incoming.yaw)}/x/${incoming.velocity.x}")
+            if (state.velocity.z == 0.0 && incoming.velocity.z != 0.0)
+                impacts.add("${tick + 1}/${Math.toDegrees(incoming.yaw)}/z/${incoming.velocity.z}")
+            tape.add(input)
+            states.add(state)
+            val end = pilot.route?.points?.last()
+            trace.appendLine(listOf(tick + 1, p.x, p.z, state.velocity.x, state.velocity.z, state.yaw,
+                state.angularVelocity, mask(input), progress, error, contact, driver.status, end?.x, end?.z).joinToString(","))
+            if (p.z > 111 && p.x > 100) far = true
+            if (p.x > 105 && p.z < 110) returning = true
+            arrived = reference.finished(p, progress) && (p - vertices.last()).length() < 1.5 && far && returning
+            if (off > 0 || arrived || (tick > 60 && state.speed < 0.001 && driver.trajectory.isEmpty())) break
+        }
+        Files.writeString(dir.resolve("$id.csv"), trace)
+        var replay = start
+        for ((i, input) in tape.withIndex()) {
+            replay = IcerPhysics.resolve(IcerPhysics.damp(replay, map.friction(replay.position)), input, map)!!
+            assertEquals(states[i], replay, "$id tick $i")
+        }
+        val n = tape.size
+        val keys = tape.joinToString("") { mask(it).toString(16) }
+        val wallLog = impacts.joinToString("|") { impact ->
+            val i = impact.substringBefore('/').toInt()
+            "$impact/${keys.drop(i).take(10)}"
+        }
+        timings.sort()
+        val row = listOf(id, arrived, n, n / 20.0, progress / n, sqrt(sum / n), peak, partial, centre, off,
+            driver.solves, timings.average(), timings[(n * 0.95).toInt()], wallLog, sha(keys), sha(states.joinToString()))
+        Files.writeString(csv, row.joinToString(",") + "\n", java.nio.file.StandardOpenOption.APPEND)
+        return arrived && off == 0
+    }
+
+    private fun mask(key: BoatInput) = (if (key.forward) 1 else 0) + (if (key.left) 2 else 0) +
+        (if (key.backward) 4 else 0) + (if (key.right) 8 else 0)
+
+    @Test fun combinedTrackWithAndWithoutWall() {
+        Files.createDirectories(dir)
+        Files.writeString(dir.resolve("geometry.sha256"), sha(fixture))
+        Files.writeString(csv, "case,finished,ticks,seconds,progressPerTick,rms,peak,partial,centreOff,fullyOff,solves,avgMs,p95Ms,impactTick/yaw/axis/speed/nextKeys,keysSha256,statesSha256\n")
+        val failed = mutableListOf<String>()
+        for (material in listOf("ice", "packed", "blue")) for (auto in listOf(true, false)) {
+            for (wall in listOf(true, false)) {
+                if (!runCourse(material, auto, wall)) failed.add("$material automatic=$auto wall=$wall")
+            }
+        }
+        assertTrue(failed.isEmpty(), "$failed. See $csv for full metrics.")
     }
 }

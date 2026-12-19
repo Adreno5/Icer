@@ -1,183 +1,72 @@
-# Minecraft 26.2 Boat Dynamics
+# Minecraft 26.2 冰船物理与自动驾驶
 
-Source inspected: Loom's local `minecraft-common-043a8b3edf-26.2-sources.jar`,
-`net/minecraft/world/entity/vehicle/boat/AbstractBoat.java` and
-`net/minecraft/world/level/block/Blocks.java`.
+本文的原版源码依据为 26.2，当前模组构建目标为 26.3。
 
-## Vanilla Tick Order
+Turneler 每刻只给本地玩家控制的船设置一次按键。船的位置、速度和朝向都由游戏更新。正常情况下每秒 20 刻，一刻约 50 毫秒。
 
-For a locally controlled boat, `tick()` calls `getStatus()`, `floatBoat()`,
-`controlBoat()`, and then `move(MoverType.SELF, deltaMovement)`.
-Turneler's mixin runs at the start of `controlBoat`: its measured velocity and
-`deltaRotation` have ALREADY received this tick's damping. The first predicted
-step must not damp those values a second time.
+## 一刻内，船先转头再发力
 
-On land, `floatBoat()` sets `invFriction = landFriction`, then multiplies X/Z
-velocity and `deltaRotation` by `invFriction`. The subsequent player-specific
-`landFriction /= 2` does not alter the already copied `invFriction` for this tick.
-`getStatus()` samples the ground friction again on the next tick.
+1. 原版 `AbstractBoat.getStatus()` 读取船底摩擦。`floatBoat()` 用它乘水平速度和角速度。玩家乘船时，代码随后会把 `landFriction` 减半，但本刻使用的 `invFriction` 已经复制好了。下一刻会重新读地面。
+2. `BoatControlMixin` 在 `controlBoat()` 开头读取实测值。此时已经减过速，`IcerPhysics.resolve` 直接试第一组按键。从第二刻起，模拟器才在每刻开始调用一次 `damp`。
+3. A 让角速度每刻减少 1 度/刻，D 增加 1 度/刻。两键同时按会抵消。船头按更新后的角速度旋转。松开方向键仍会继续转，所以有时需要提前反打。
+4. 沿新船头方向加推力，再由 `Entity.move` 处理位移和碰撞。旧速度仍沿原来的方向，船头转过去后船还会向侧面滑。
 
-In `controlBoat()`:
+| 按键 | 对本刻速度的影响，单位为格/刻 |
+| --- | --- |
+| W，可配 A 或 D | 沿新船头增加 0.04 |
+| S，可配 A 或 D | 沿新船头减少 0.005 |
+| 只按 A 或只按 D | 沿新船头增加 0.005 |
+| 四键全松 | 没有额外推力，仍会滑行 |
 
-- A subtracts 1 degree/tick from `deltaRotation`; D adds 1. Both cancel.
-- Yaw then increases by `deltaRotation`. Releasing keys does not erase rotation.
-- W adds 0.04 forward acceleration; S subtracts 0.005.
-- A or D alone adds 0.005 forward acceleration, but only with neither W nor S.
-- Thrust is added along `(-sin(yaw), cos(yaw))`, using the NEW yaw.
-- Existing X/Z momentum is never rotated to the new yaw.
+原版用单精度浮点数更新角速度、朝向和角度转弧度的乘积。X 用 `sin(-yaw)`，Z 用 `cos(yaw)`。两者各自计算 65,536 项正弦表的下标，余弦先加 16,384 再向零截断。查表结果乘推力后才转成双精度，加到世界速度上。换掉运算顺序会让逐刻回放慢慢偏离实测值。
 
-A/D thus provide signed angular acceleration, not steering angle or increasing
-angular acceleration (jerk). Ice drift requires a bow/velocity slip angle: W
-adds a vector which gradually redirects old momentum. S is much weaker than W.
+## 压冰和摩擦分开算
 
-## Ice Retention
+船底是边长 1.375 格的正方形，始终平行于世界 X、Z 轴。只要船底跟至少一块冰有**正面积重叠**，就算压冰。恰好碰到一条边或一个角不算。
 
-`Blocks.java` assigns `.friction(0.98F)` to regular, packed, and frosted ice;
-blue ice uses `.friction(0.989F)`. These are retention multipliers: larger means
-less speed and rotation loss. Whether a column carries ice at all is a boolean owned by the route
-gate, not a graded perception weight, and neither substitutes for the friction values.
+| HUD 状态 | 船底实际情况 |
+| --- | --- |
+| 整船压冰 | 船底覆盖的每一格都是冰 |
+| 部分压冰 | 船心在冰上，部分船底已探出 |
+| 船心离冰 | 船心下方没有冰，但船缘仍压着冰 |
+| 完全离冰 | 船底已无冰面支撑，自动驾驶松键 |
 
-`getGroundFriction()` averages the friction of collision shapes intersecting
-the hull-bottom slice from `minY - 0.001` to `minY`, counting each contacted block once
-rather than weighting by overlap area. Turneler now uses that slice
-and shape intersection rather than a broad height-only contact test. Vanilla
-also excludes lily pads; this ice pilot deliberately does not introduce a
-block-ID exception for that non-ice case.
+`touchesIce` 检查当前位置，`ice` 用来诊断整船覆盖。`supportedSweep` 还要检查整段位移。每当移动方向后侧的船缘离开一排方块，原先的支撑就可能消失。检查起点、终点和每个这样的时刻，可以发现中途只有一瞬间的断冰。即使起点和终点都在冰上，这一步也可能被拒绝。
 
-## Current behavior: local centre line and tick feedback
+摩擦取决于船底下方 **0.001 格**厚的薄层。原版和 `MinecraftTerrain` 都排除睡莲。碰撞形状接触薄层的方块各算一次，包括普通地面。一个方块有多个碰撞箱也只算一次。按 X、Z、Y 的顺序用单精度累加后除以方块数。
 
-`IcerPathGenerator` walks supported ice terrain in the direction of travel and probes the
-left and right ice margins to centre each step. It filters the small changes caused by block
-edge sampling, then fits cubic Bezier segments through anchors farther apart than the trace
-steps. Each fit stays close to the measured centres according to the available ice margin,
-and every beam chord and fitted curve is checked with a swept boat collision box. A trace
-cut short at three-block steps is retried at 1.5-block steps; narrow bends also fall back
-to closer anchors and less filtering. The route is local and has no knowledge of checkpoint order;
-forks follow the current heading and the previous line. A worker refreshes the route whenever
-its last result arrives, while `IcerController` reads the measured boat state every tick.
+普通冰、浮冰、霜冰的速度保留系数是 0.98，蓝冰是 0.989。数值越大，滑行和余转保持得越久。比如船底只接触一块普通冰和一块蓝冰，两者权重相同，系数约为 0.9845。
 
-Before publishing, `IcerRouteAverager` computes pointwise arithmetic means over a real 20-tick
-window (configurable with `history_ticks`, 1 disables it). `BoatPilot` records the raw route in use
-on each boat-control tick, including ticks when the worker has not returned a new result, and sends
-an immutable history snapshot to the worker. The fresh route occupies the current planning tick;
-only the preceding 19 ticks contribute history. Entries expire by tick number, not solve count.
-Disabling, dismounting, teleporting, blocked movement and tuning/horizon changes clear the history.
+## 墙会挡住哪一部分速度
 
-Historical routes are projected onto the fresh route's starting position and sampled at equal
-forward arc distances. Routes facing the opposite direction or beyond the existing route-agreement
-distance are excluded. Samples past an old horizon's endpoint contribute nothing, rather than being
-clamped to the endpoint. Non-ice historical points are excluded. For each point the averager counts
-distinct contributing ticks in this window. A full window makes the point stable; connected cubics
-between stable points form a frozen prefix. Later worker results retain these points and handles
-exactly, splitting only the first remaining cubic to trim travelled geometry. The mutable tail joins
-the frozen end tangent and continues toward the fresh horizon; its means still use only raw history.
-A lone mature starting point is also retained until passed. If earlier points are missing valid
-contributions, mature knots farther ahead remain fixed individually until the stable prefix reaches
-them. If no safe new tail can retain those knots, the still-safe old suffix is kept for this refresh.
-Missing ticks or repeated solves cannot
-make a point mature early, and expired raw samples do not unfreeze existing geometry.
+`MinecraftTerrain.snapshot` 在客户端线程复制附近已加载的地面和障碍。它按船身高度读取方块实际碰撞箱，包括墙和栅栏的连接部分。碰撞箱顶面低于或齐平船底的地面不会挡住水平移动。按每个子碰撞箱和船身高度的重叠判断，容差为 1e-7 格。未加载区域不能当作可借力的墙。
 
-The output interpolates new mean points with connected cubics; shorter handles are tried if necessary.
-Both the retained prefix and new tail must pass full-hull ice and swept collision checks. An unsafe
-mean tail falls back to fresh tail points, then to just the safe stable prefix if the join still fails.
-An invalid stable prefix is discarded; without a stable prefix an unsafe mean uses the fresh safe curve.
-Width/friction is measured again from current terrain, including along frozen geometry. History never
-contains already averaged curves, which would introduce recursive lag. The average sample interval is
-`history_spacing` (default 1 block). Setting `history_ticks` to 1 disables both averaging and freezing.
+- 找路时，`IceTerrain.clear` 检查整条直线上的船身会不会穿过障碍。平滑后的捷径也要重新检查碰撞和压冰。
+- 试按键时，`IceTerrain.clip` 按原版顺序处理水平位移。先走绝对值较大的轴，一样大时先走 X。用第一轴实际到达的位置再算另一轴。
+- `IcerPhysics.resolve` 按原版碰撞容差清掉受阻方向的速度。例如船斜着撞到沿 Z 轴延伸的墙，X 方向可能停住，Z 方向仍能滑行。执行前还要核对从船位到裁剪后落点的整段压冰。
 
-`MinecraftTerrain.ice(position)` checks every block touched by the 1.375-block hull footprint;
-The autopilot uses this full-hull gate. A one-block ice rail or a dry marking under part of the
-hull is rejected. Candidate chords and fitted curves sample the hull every quarter block;
-shortcut lines sample at intervals no greater than half a block. `clear(from, to)` sweeps the
-boat above its ground-contact slice, so low decoration that does not touch the hull can be
-passable while a solid obstruction cuts the route. The terrain samples remain discrete checks.
+## 怎么找路和选键
 
-The controller projects onto that line with control-box lower bounds, polyline seeds and a
-bounded Newton solve. Icer's arc tables sample each cubic at eight points per control-polygon
-block, bounded to 16..4000 samples. Its preview scans tangent changes, then tests the full
-hull from the current boat position to the proposed point; seven bisections retreat from an
-unsafe shortcut. The current route generator has no painted brush width, so the preview uses
-the measured ice width. Target progress stays monotonic on each route.
+`IcerPathGenerator` 从船位和朝向出发，在半格网格上找连通的冰面，优先选离岸更远、支撑更好的路径。估算路宽时，四邻连通、被冰包围且不含 2×2 非冰区的细标线计入路面。触及扫描边界、未知格或障碍的区域不参与填补。直线前方的一格横缝可沿行进方向检查两侧冰块。标线和缝隙本身不提供冰面支撑，也不改变真实摩擦。斜向相接的单格冰可以通过公共角点连接。遇到缺一格时，沿局部来路方向检查对岸，仍需全段压冰、无碰撞且地形已加载。更新时先检查旧路线仍能走的部分。对给定的手绘路线，`buildRoad` 会尝试绕开受阻区间，无法修补就拒绝。
 
-Icer has no maximum or target speed. A straight requests +0.04 tangential thrust even when
-narrow. The bend preview covers the longer of the strong-thrust braking distance and the
-natural-drag tail, plus eight ticks of travel. Only corners within their approximate coasting
-window contribute required net deceleration. Their lateral budget retains a nonzero narrow-hull
-allowance and accounts for curvature changes and reversals. Braking demand is
-`B = clamp((0.04 + required - speed*(1-F))/0.08, 0, 1)` when required is positive, otherwise zero.
-Thus `a_parallel = 0.04*(1-2B)` subtracts the drag already provided by ice; it does not apply the
-same net braking twice. The local corner speed used to estimate coasting distance is not a
-cruise target. Current friction and total speed approximate drag; future friction is not forecast.
+`IcerRoute` 按沿路距离估计弯度，利用 `速度² × 弯度 ≤ 0.04` 算出建议弯速，再结合实际摩擦和可用制动力往回推，估计该从哪里开始减速。直道没有固定巡航速度。沿路线方向有墙且到墙全程压冰时，可以考虑借墙减速，最终仍由逐刻试算决定。
 
-The controller averages the current and eight future clamped curvatures, then blends preview
-tangency before combining unsaturated curvature, position error and sideways velocity. It never
-clips current curvature thrust and then adds a potentially opposite preview correction. Feedback
-time uses at most three blocks of measured half-width (four with a painted geometric width),
-and wide measured ice increases position feedback. Shortcuts probe current and four future
-normals only within the target/yaw response range, subtracting inward stopping distance. Near
-measured ice edges, lateral thrust has priority; elsewhere requests share one 0.04 thrust circle.
-The live generator supplies measured widths, not painted brush widths; the optional painted
-route branch retains the specification's preview and coast-braking behavior.
+`IcerMotion` 把 W、松开纵向键、S 分别与 A、不转、D 组合成九种输入。默认每段试 3 刻，最多看 54 刻，每层最多留 72 种方案。按预计船头方向分组保留反打机会，再比较沿路推进、出口速度、偏移、横漂、余转、摩擦损失和制动余量。
 
-The desired W heading is compared with coasting and weak 0.005 S, but remains the steering
-target regardless of which thrust action wins. The route reference yaw rate uses signed along-line
-velocity and is bounded to +/-5 degrees/tick. Yaw error requests a rate correction bounded by
-response time and a stopping-angle square-root bound; A/D track that rate with a +/-0.8 degree/tick
-neutral zone. Both real steering and the cumulative forecast use this same rule. The forecast
-adds each intermediate post-turn bow's useful W impulse over up to 28 ticks by default before
-assigning pulsed W. A braking conflict reduces W duty; there is no forced W launch or key quota.
+`IcerRoute` 沿法向两侧各测最多 8 格的整船连续净空。较短一侧扣除 1.5 格，余量取非负值 r。累计和末端偏移的平方代价乘以 1/(1+4r)。可借墙点前后按探墙距离保留原权重。弯速和终点判定不变。
 
-S is pulsed by the actual control-tick number, independent of route refreshes: one release
-every five ticks, or every ten ticks at speeds up to 0.55. A painted route can suppress S at
-low speed with low edge risk, small yaw error and low spin. All these states retain A/D feedback.
-An S-release tick with A/D therefore still has vanilla's +0.005 bare-turn thrust; it is not
-zero-thrust passive coasting. The missing/blocked-route spin fallback retains A/D plus S.
+`IcerController` 每刻检查船到路线的连接、前方路段和实际首键。实测位置、高度、速度、船头、角速度和刻号都吻合，路线、地形与设置也没变时，一份计划最多连续执行 9 刻。出现偏差就重算，找不到安全按键就松键。HUD 的三组试算只替换第一刻的纵向键，显示全程压冰情况和相对原计划的位置均方根距离，读取面板不会消耗计划。
 
-The client hook runs *after* vanilla drag, so the first forecast step uses measured velocity
-and `deltaRotation` without damping again. Subsequent forecast yaw rates damp once per tick.
-Float yaw updates add the float angular rate and steering acceleration before adding to yaw,
-matching the physical step's rounding order. `IcerPhysics` mirrors float yaw/rate and the Minecraft
-sine table; the live controller re-reads the measured boat on the next tick. The preview, binary
-safe-distance search and braking request are heuristics, not continuous collision or stopping proofs.
-The monotonic target can outlive a shorter new preview on the same route; projection progress
-remains the current nearest point, with previous progress used only to resolve equal-distance ties.
-If the line is missing, too short, or blocked,
-it drops forward thrust and counters any remaining yaw rate with A/D plus S; the HUD names
-the scan failure and shows the keys. The route gizmo is drawn from `renderGizmos()`, where the
-client renderer calls it, rather than from the input hook. The current preview P is a larger
-filled white circle; its amber PV arrow starts at P and follows the route tangent there.
-Water, vertical motion, entities and server corrections remain outside this
-horizontal model. `IcerTest` covers centre-line fit, a quarter turn, quantized wide ice,
-narrow winding lines, strict hull support, preview tangency, yaw counter-steering,
-pre-bend braking, intermediate W impulse, float tick order, closed-loop feedback,
-stationary starts and invalidation when the ice changes.
+经过交叉口时，进度只在上次所在分支附近按实测位移更新。只有明确指定终点的路线，才会在走到最后一个弧长节点且船心到达或越过终点切平面时判定完成。自动找路的扫描边界、搜索预算耗尽、预览点到头都不能证明完赛。松键或过线后，惯性仍然存在。
 
-`IcerControllerTest` also pins unsaturated spike recovery, coasting windows, natural-drag
-compensation, unbounded narrow-straight acceleration, neutral yaw ticks, signed rate bounds,
-stable W headings during coasting, S-release timing and continued steering during painted coast
-braking. `IcerRegressionTest` checks discrete keys on three tile tracks at both 0.98 and 0.989,
-including full-hull and centre support, endpoint progress/distance/plane crossing, maximum/RMS
-lateral error, total turn, A/D changes and adjacent counter-turns. It writes `build/icer-regression.csv`.
-W/S shares divide by the total number of held keys (W+D counts twice), while duties divide by
-executed ticks. Aggregate W share above 60% and S share below 20% are regression targets; full-hull
-support and completing each track take priority. Track ice continues past the finish checkpoint:
-ending control does not guarantee a stationary boat.
+## 核对位置与适用范围
 
-## Configurable heuristics and fixed physics
+原版依据是 Loom 为 Minecraft 26.2 生成的 `minecraft-common-043a8b3edf-26.2-sources.jar`，下表路径从 `net/minecraft/` 开始。
 
-`IcerSettings` captures bounded, immutable parameter snapshots. `IcerParameter` defines the same defaults,
-ranges and descriptions for the runtime, settings UI and JSON configuration. Route generation and tick
-feedback both consume these snapshots; changing tuning or horizon cancels the pending result, clears
-the old route and re-anchors from measured state. Controller defaults follow the Icer specification;
-the spatial fitter's fallback ladder and 20-tick temporal averaging stage are preserved. Existing
-values of retained keys survive migration; restoring defaults adopts the new coefficients. Obsolete
-narrow-speed braking, yaw-angle deadzone and forced-launch keys are omitted from UI and saved JSON.
+| 核对内容 | 原版源码 | 仓库测试 |
+| --- | --- | --- |
+| 刻顺序、推力、查表 | `world/entity/vehicle/boat/AbstractBoat.java`、`util/Mth.java` | `IcerPhysicsTest`、`IcerControllerTest` |
+| 船宽、船底摩擦、冰种 | `world/entity/EntityTypes.java`、`AbstractBoat.getGroundFriction()`、`world/level/block/Blocks.java` | `IceTerrainTest` |
+| 轴序、碰撞裁剪、速度变化 | `core/Direction.axisStepOrder`、`world/phys/shapes/VoxelShape.collideX`、`world/entity/Entity.move` | `IceTerrainTest`、`IcerScenarioTest` |
 
-User tuning covers scanning, scoring, smoothing, preview, braking, lateral feedback, yaw control and
-solver precision. Vanilla 0.04 forward thrust, 0.005 reverse/bare-turn thrust, one-degree yaw acceleration,
-friction from the world and the 1.375-block hull remain fixed. Ice checks still require every touched
-block to be ice; quarter-block route sampling and at-most-half-block shortcut sampling remain fixed.
-No tuning field adds a cruise-speed cap or rotates world momentum with the bow.
-
-See [tuning reference](tuning.md) for all user-visible controls. Removed prediction, waypoint,
-DeepLearn, MPPI and Jev runtimes, protocols and external Python helpers are no longer part of the mod.
+以上模型适用于水平接地的冰船。水面、台阶和其他垂直运动、实体碰撞、世界边界与服务端校正都可能让实测结果偏离计划。有限的搜索距离和节点预算也可能漏掉可走的路。可调参数见[调节说明](tuning.md)。

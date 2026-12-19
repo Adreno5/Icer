@@ -10,10 +10,11 @@ import java.nio.file.Path
 
 data class TurnelerConfig(
     var enabled: Boolean = true,
-    var showPrediction: Boolean = true,
+    var showRoute: Boolean = true,
     var alwaysOnTop: Boolean = true,
     var icerHorizon: Int = 48,
     var hudHidden: Boolean = false,
+    var showMinimap: Boolean = true,
     var hudX: Int = 6,
     var hudY: Int = 6,
     var parameters: Map<String, Double> = emptyMap(),
@@ -40,11 +41,18 @@ data class TurnelerConfig(
 
         private fun configPath(): Path = FabricLoader.getInstance().configDir.resolve("turneler.json")
 
-        /** Read legacy settings too; obsolete mode fields are ignored and removed on the next save. */
+        /** One driver. Retain route visibility from older files without serializing retired keys. */
         fun fromJson(json: String): TurnelerConfig {
             val root = JsonParser.parseString(json).asJsonObject
             val raw = root.remove("parameters")
             val view = root.remove("settingsView")
+            // A malformed optional field must not discard unrelated preferences or coerce a string to false.
+            root.get("showMinimap")?.let {
+                if (!it.isJsonPrimitive || !it.asJsonPrimitive.isBoolean) root.remove("showMinimap")
+            }
+            val legacy = root.remove("showPrediction")
+            if (!root.has("showRoute") && legacy?.isJsonPrimitive == true && legacy.asJsonPrimitive.isBoolean)
+                root.add("showRoute", legacy)
             val config = GSON.fromJson(root, TurnelerConfig::class.java) ?: TurnelerConfig()
             config.parameters = IcerParameter.entries.associate { parameter ->
                 val value = runCatching { raw?.asJsonObject?.get(parameter.key)?.asDouble }.getOrNull()

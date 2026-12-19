@@ -1,43 +1,64 @@
 # Turneler
 
-A client-side Fabric mod for Minecraft 26.2 that drives boats along connected ice.
-Press **Right Shift** to open settings and **Esc** to close them.
+Turneler 是 Minecraft 26.3 的 Fabric 客户端冰船自动驾驶模组。它在本地寻找前方连通的冰面，预测船的滑行轨迹，每刻只操作 W、A、S、D。
 
-## Current behavior
+## 第一次使用
 
-- One autopilot traces a local centre line through ice that supports the entire boat hull. There is no mode selector or external model service.
-- A daemon worker scans the terrain and fits connected cubic Bezier segments. Before publishing, it aligns forward arc distances and takes pointwise arithmetic means over the last 20 actual ticks of raw routes. Held routes count once per tick; already averaged output is never added to history. The controller reads measured, post-damping velocity and yaw rate every tick, then applies simultaneous W/A/S/D input.
-- Points that receive a full window of contributing ticks become fixed. Later refreshes retain the stable prefix and its cubic handles, trim travelled geometry and replace only the unsteady tail. Old horizons stop contributing beyond their endpoints, so averaging does not pull the new horizon backwards. The retained prefix and new tail are checked against full-hull ice and swept collisions; unsafe mean tails use fresh points or retain just the safe prefix. An invalid stable prefix is discarded. Width and friction are sampled again on the output curve.
-- The controller chooses ice-safe preview points, anticipates bends within a coasting window and subtracts natural ice drag from the required braking thrust. Narrow straights keep full W. Unsaturated curvature and drift feedback share the physical thrust budget, and bounded yaw-rate feedback counter-steers rotation. There is no fixed maximum or target speed.
-- The best W heading remains the steering target during coasting and S pulses. Useful thrust at every intermediate bow angle contributes to W duty. S releases at least once every 5 ticks, or every 10 ticks below 0.55 blocks/tick; A/D feedback continues on those release ticks, including vanilla's 0.005 bare-turn thrust.
-- Missing, short or blocked routes release forward thrust and counter residual spin. Changes to tuning discard the pending route and refresh from measured state.
-- The green world line shows the route; a white preview point and amber tangent arrow show the current target. Route visibility and drawing through terrain are configurable.
-- A compact status overlay shows operating status, speed and actual keys. It can be positioned with sliders, by dragging, or with arrow keys in the placement view.
-- Settings persist in `config/turneler.json`. Legacy mode fields are ignored; existing enabled, route horizon and display settings survive migration. Obsolete fields disappear when settings are saved.
-- Water, vertical motion, entity collisions and server corrections are outside the horizontal diagnostic model. Route checks reject blocked motion instead of simulating wall sliding.
+1. 在客户端安装 Fabric Loader 0.19.5 或更新版本、适配 26.3 的 Fabric API 和 Fabric Language Kotlin。将 `turneler-1.0.0.jar` 放入游戏的 `mods` 文件夹。
+2. 进入世界，按 **右 Shift** 打开设置。新配置默认开启自动驾驶。将船头对准想走的方向，在平坦冰道上坐到驾驶位。
+3. 需要手动驾驶时，在「驾驶」里关闭自动驾驶。按 **Esc** 退出设置并保存。快捷键可以在游戏的按键设置中更改。
 
-## Settings
+自动驾驶开启时会接管船的四个方向键。找不到可走的路或下一步不安全时会松键。**松键后船仍会滑行**，请给弯道和冰道尽头留出余地。
 
-The native Minecraft screen uses iOS-style grouped surfaces, segmented navigation, animated switches, restrained blue controls and a blurred backdrop. Esc closes settings; changes and saving happen quietly. The last page, tuning category and each page's scroll position are remembered across reopening and game restarts.
+## 看懂画面
 
-- **Driving**: autopilot and route horizon (24–72 blocks).
-- **Tuning**: route generation, route scoring, curve fitting, safe preview, drift feedback, bend braking, steering, and launch/solver settings. Each parameter has a bounded range, a tooltip and a default. Restore defaults applies to the current category, or to all tuning on the category index.
-- **Display**: route preview, drawing through terrain, status overlay visibility and position. Esc exits the placement view back to settings.
+| 画面 | 含义 |
+| --- | --- |
+| 绿色线 | 当前找到的路。视野尽头还会继续找路。 |
+| 蓝色线 | 按当前计划驾驶时预计经过的位置。船有惯性，蓝线可以切弯。 |
+| 白色箭头 | 从船位能安全连到的前方参考点，沿路线指向前进方向。 |
+| 速度和按键 | 当前水平速度（格/秒）和这一刻的输入。 |
+| 规划 | 当前计划剩余的刻数（含本刻）和最近一次求解按键的耗时。 |
+| 首刻试算 | 只把第一刻的纵向键换成 W、松开或 S，保留转向和之后的按键。分别检查整段是否一直压冰。轨迹偏差是相对原计划的均方根距离，单位为格。 |
 
-The tuning registry is `IcerParameter` in `navigation/IcerSettings.kt`; the JSON `parameters` object exposes the same keys as the UI. Controller defaults follow the Icer specification, including feedback-width bounds, drag-aware bend braking, yaw-rate response and reverse pulses. Existing values of retained parameters survive; restoring tuning defaults adopts the new coefficients. Removed narrow-speed braking, angle-switch and forced-launch parameters are ignored and disappear on save. Spatial fitting and the default 20-tick averaging window are preserved. Set `history_ticks` to 1 to disable temporal averaging. The averaging sample distance is `history_spacing` (default 1 block). Settings are captured as immutable snapshots for the planner and applied to measured tick feedback. Invalid or non-finite values revert to defaults; integer controls and related limits are normalized. Vanilla thrust, angular acceleration, hull dimensions, numerical tolerances and conservative full-hull safety sampling are fixed rather than user tuning.
+船底只要有一小块面积仍压着冰，就还算有冰面支撑。状态栏区分整船压冰、部分压冰、船心离冰和完全离冰。仅碰到冰块的边或角不算压冰。单格宽的斜冰、前方缺一格的冰道，只要船底一路都有冰托着且船身能通过，就可以继续找路。碰撞箱顶面低于或齐平冰面的方块不会在小地图上标橙色。
 
-## Development
+设置、状态栏和小地图采用深色底配冰蓝色的 Material Design 3 风格。宽窗口从左侧切换「驾驶」「调校」「显示」，窗口较窄或较矮时导航移到底部。开关出现对勾表示开启。拖动滑条时，右上方会显示当前数值。
 
-Requires JDK 25 or newer. Use the Gradle wrapper from the repository root:
+状态栏用冰蓝色标出按下的键，完全离冰时右上角的提示变红。显示动画独立于实际输入。地形变化后，无法通过安全检查的线段立即停止绘制。
 
-```text
-./gradlew build
-./gradlew test
-./gradlew runClient
+### 小地图
+
+上船后，状态栏右边默认显示小地图。**中央的白色三角始终朝上**，代表玩家正在看的方向。转头时冰道围着你转。蓝色格子是冰，灰蓝色是冰间细缝或标线，橙色标出墙、栅栏和其他挡船的方块，深色棋盘表示地形未知。窄障碍有加粗描边。灰蓝色只提示冰之间有非冰格，能否通过看船底是否一路压冰，以及船身是否碰到障碍。
+
+绿线上的白色折箭头指向前方的路，细蓝线是船预计滑过的位置。开得越快，地图看得越远。前方弯道越急，视野越收紧。下方的半径表示从中心到地图上边中点的距离。手动驾驶时仍能看冰面和障碍，没有自动路线时视野只随速度变化。
+
+按 **右 Shift → 显示** 可单独关闭「小地图」。「状态栏」控制整组，「路线预览」只控制游戏世界里的线条和箭头。「拖动调整位置」可以拖动两张卡片中的任意一张，方向键可微调，Esc 或回车返回设置。各页记住自己的滚动位置。
+
+## 从旧版本升级
+
+现在只有新版 Icer。旧配置中的模式选择、Prediction 专属参数和旧路线历史参数会在保存后移除。保留有效的开关、路线视野、状态栏位置和页面记录。已有 `showRoute` 时优先采用它，否则继承旧 `showPrediction` 的显示选择。新参数使用默认值。配置保存在 `config/turneler.json`，详细范围见[调校说明](docs/tuning.md)。
+
+## 驾驶原理和限制
+
+宽弯里蓝线偏离绿线是正常的。两边都有冰面时，船可以切弯。靠近岸边、进入窄道或准备借墙转向时，会恢复原来的跟线力度。
+
+- 客户端读取已加载的地面、墙和栅栏形状。在半格网格上找连通路线，平滑后再检查各段。交叉口按原来的分支继续。搜索视野或节点用完时不会报告完赛。
+- 默认每轮试九种按键组合，每段 3 刻，最多往前看 54 刻，每层最多留 72 个方案。没有固定巡航速度。船可以提前转头、反打、滑行，遇到可达的墙时也会比较借墙减速后的出口速度。
+- 每刻核对实测位置、速度、朝向、角速度与刻号。完全一致且地形、路线、参数未变时，一份计划最多用 9 刻。出现偏差就从当前状态重算。详见[原版物理与碰撞](docs/boat-physics-26.2.md)。
+- 客户端使用自动找路。手绘曲线修补与终点判定供导航接口和回归测试使用，游戏内没有手绘编辑器。
+- 适用范围是平坦冰道。未加载区块、复杂岔路、窄缝、台阶、水面、其他实体和服务器纠正都可能导致找路失败或偏离路线。加大视野和计算量也可能影响帧率。
+
+## 构建与复验
+
+使用 JDK 25 或更新版本，在项目根目录运行 Gradle 包装器。依赖已缓存时可加 `--offline`。
+
+```powershell
+.\gradlew.bat build
+.\gradlew.bat test --tests "*IcerRegressionTest"
+.\gradlew.bat runClient
 ```
 
-Add `--offline` when dependencies are cached and network access is unavailable. The mod jar is `build/libs/turneler-1.0.0.jar`; development state in `run/` is ignored by Git.
+安装包位于 `build/libs/turneler-1.0.0.jar`。导航代码只通过 `NavigationEnvironment` 访问地形，测试无需启动游戏。
 
-The navigation package stays platform-free. Minecraft world queries belong in `MinecraftTerrain` and pass through `NavigationEnvironment`. Tests cover route geometry, full-hull ice support, closed-loop driving, tick order and input combinations, temporal jitter reduction, tick-window expiry, stable-prefix retention and tail updates, safe averaging, tuning snapshots, and legacy configuration migration. `IcerRegressionTest` replays discrete keys on narrow straight, quarter-turn and alternating-bend tile tracks at both ice frictions, reporting completion, full-hull support, lateral error, key shares/duties and counter-steering in `build/icer-regression.csv`. These horizontal diagnostic results do not establish safety on every Minecraft track.
-
-See [boat physics notes](docs/boat-physics-26.2.md) and [tuning reference](docs/tuning.md).
+综合测试读取 [三格宽实验场赛道](src/test/resources/combined-3.txt)，交叉验证普通冰、浮冰、蓝冰，自动路线与手绘路线，以及保留和拆除掉头处墙体的情况。拆墙时仍保留其他障碍。测试按每秒 20 刻计算时间，独立检查船缘跨格时刻和中间区间，并逐刻回放按键核对状态。结果保存在 `build/icer/combined.csv`，同目录还有地图摘要和逐刻记录。按键掩码中 W、A、S、D 分别为 1、2、4、8。耗时统计只覆盖导航调用，未计入世界读取和画面渲染。

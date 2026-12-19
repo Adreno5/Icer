@@ -4,11 +4,11 @@ import adreno.turneler.Turneler
 import com.mojang.blaze3d.platform.InputConstants
 import net.fabricmc.api.ClientModInitializer
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents
 import net.minecraft.client.KeyMapping
-import org.lwjgl.glfw.GLFW
 
 object TurnelerClient : ClientModInitializer {
     lateinit var config: TurnelerConfig
@@ -22,12 +22,16 @@ object TurnelerClient : ClientModInitializer {
     override fun onInitializeClient() {
         config = TurnelerConfig.load()
         pilot = BoatPilot(config)
+        ClientLifecycleEvents.CLIENT_STOPPING.register {
+            pilot.close()
+            TurnelerHud.close(it)
+        }
         configKey =
             KeyMappingHelper.registerKeyMapping(
                 KeyMapping(
                     "key.turneler.config",
-                    InputConstants.Type.KEYSYM,
-                    GLFW.GLFW_KEY_RIGHT_SHIFT,
+                    InputConstants.Type.KEYBOARD,
+                    InputConstants.KEY_RSHIFT,
                     KeyMapping.Category.MISC,
                 ),
             )
