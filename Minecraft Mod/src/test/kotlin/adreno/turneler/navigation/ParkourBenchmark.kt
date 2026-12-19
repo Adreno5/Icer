@@ -64,13 +64,25 @@ object ParkourBenchmark {
         var ticks = 0
         var remaining = Double.POSITIVE_INFINITY
         var bestTick = 0
+        var bestPosition = state.position
+        var travelSinceBest = 0.0
         var solveNanos = 0L
         var maxNanos = 0L
         var plans = 0
         fun result(outcome: String): String {
             log.writeText(trace.toString())
+            // No improvement for 120 ticks can mean another branch, a local
+            // loop or a real stop. Retain the original outcome and raw distances.
+            val shift = (state.position - bestPosition).length()
+            val activity = when {
+                outcome != "stalled" -> ""
+                !map.sample(state.position, state.y).supported -> "unsupported"
+                travelSinceBest < 2 * HULL_HALF -> "stopped"
+                shift < 2 * HULL_HALF -> "returned"
+                else -> "moved"
+            }
             return listOf(outcome, ticks, remaining, state.y, goal.d("y"), plans,
-                solveNanos / 1e6, maxNanos / 1e6).joinToString(",")
+                solveNanos / 1e6, maxNanos / 1e6, travelSinceBest, shift, activity).joinToString(",")
         }
         while (ticks < 700) {
             val p = state.position
@@ -83,6 +95,8 @@ object ParkourBenchmark {
             if (ground.supported && distance < remaining - 1e-3) {
                 remaining = distance
                 bestTick = ticks
+                bestPosition = p
+                travelSinceBest = 0.0
             }
             if (ground.ice && dy < 1e-7 && dx == .0 && dz == .0 && p.x < goal.d("x1") && p.z < goal.d("z1"))
                 return result("pass")
@@ -106,6 +120,7 @@ object ParkourBenchmark {
             trace.appendLine("$ticks ${p.x} ${state.y} ${p.z} ${state.speed} ${Math.toDegrees(state.yaw)} " +
                 "${c.padIndex} ${c.status} ${IcerMotion.actions.indexOf(input)} ${elapsed/1e6}")
             state = map.resolve(before, input) ?: return result("outside")
+            travelSinceBest += (state.position - p).length()
             if (!map.avoidsBank(p, state.position, state.y)) return result("bank")
             ticks++
         }
@@ -118,7 +133,8 @@ object ParkourBenchmark {
         val report = File(args[1]).absoluteFile
         val traces = File(report.parentFile, report.nameWithoutExtension).apply { mkdirs() }
         report.bufferedWriter().use { out ->
-            out.appendLine("map,result,ticks,closest,finalY,goalY,plannedTicks,pilotMs,slowestMs")
+            out.appendLine("map,result,ticks,closest,finalY,goalY,plannedTicks,pilotMs,slowestMs," +
+                "travelSinceBest,offsetSinceBest,stallActivity")
             for (file in maps) {
                 val data = file.reader().use { JsonParser.parseReader(it).asJsonObject }
                 val summary = evaluate(data, File(traces, file.nameWithoutExtension + ".log"))

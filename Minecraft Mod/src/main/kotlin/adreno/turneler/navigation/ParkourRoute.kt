@@ -56,6 +56,7 @@ internal object ParkourPath {
         val p get() = aim.p
         var cost = Double.POSITIVE_INFINITY
         var distance = 0.0
+        var entrySpeed = 0.0
         var parent: Pad? = null
     }
     private data class Visit(val pad: Pad, val cost: Double) : Comparable<Visit> {
@@ -77,7 +78,7 @@ internal object ParkourPath {
         Point2(1.0, 1.0), Point2(-1.0, 1.0), Point2(1.0, -1.0), Point2(-1.0, -1.0))
 
     fun find(state: BoatState, field: IceVolume, direction: Point2, horizon: Double,
-             settings: IcerSettings, trace: SearchTrace? = null): ParkourRoute? {
+             settings: IcerSettings, trace: SearchTrace? = null, missed: PadAim? = null): ParkourRoute? {
         val origin = state.position
         val start = field.sample(origin, state.y)
         if (start.dry || state.ejected || !field.passable(origin, origin, state.y)) return null
@@ -136,6 +137,7 @@ internal object ParkourPath {
             }
             pad.cost = entryCost
             pad.distance = d
+            pad.entrySpeed = sqrt(state.speed * state.speed + 2 * IcerPhysics.FORWARD * d)
             queue.add(Visit(pad, entryCost))
         }
         var visited = 0
@@ -149,16 +151,30 @@ internal object ParkourPath {
             trace?.explore(a.p, a.aim.y)
             val fromStart = a.p - origin
             val along = fromStart.dot(direction)
+            val cell = a.cell
+            val incoming = a.parent?.let { (a.p - it.p).unit(direction) } ?: direction
+            // A far toe-hold with nowhere to shed momentum is a poor destination.
+            // Prefer a contiguous braking run, measured backwards on the actual approach.
+            var runway = 0.0
+            if (a.aim.y < state.y && !a.aim.water && start.ice) {
+                val dx = incoming.x.roundToInt()
+                val dz = incoming.z.roundToInt()
+                val airSpeed = IcerPhysics.FORWARD / (1.0 - .9f)
+                val stop = airSpeed * airSpeed / (2 * IcerPhysics.FORWARD * settings[IcerParameter.BRAKE_RESERVE])
+                for (n in 1..ceil(stop).toInt().coerceAtMost(8)) {
+                    val b = pads[IcePad(cell.x - n * dx, cell.y, cell.z - n * dz)] ?: break
+                    if (!field.passable(a.p, b.p, a.aim.y)) break
+                    runway = min(stop, (a.p - b.p).length())
+                }
+            }
             // Zigzags and diagonal excursions across a broad pond must not earn
             // more progress than the same useful distance along the through arm.
-            val score = fromStart.length() + along - (cost - fromStart.length()) / 2 -
+            val score = fromStart.length() + along + runway * 2 - (cost - fromStart.length()) / 2 -
                 settings[IcerParameter.FORWARD_PREFERENCE] * abs(fromStart.cross(direction))
             if (along > 0 && score > best) {
                 best = score
                 target = a
             }
-            val cell = a.cell
-            val incoming = a.parent?.let { (a.p - it.p).unit(direction) } ?: direction
             fun link(b: Pad, drop: Int) {
                 val delta = b.p - a.p
                 val d = delta.length()
@@ -170,7 +186,12 @@ internal object ParkourPath {
                 if (lift && (rise > 4.25 || d > 9.0)) return
                 if (a.distance < 1.0 && (b.p - origin).dot(direction) < -0.25) return
                 if (drop > 0 && heading.dot(incoming) < -0.25) return
+                // The key search discarded this approach. Only exclude its first
+                // direct landing here. A different intermediate pad may lead back to it.
+                if (missed != null && a.aim.y == state.y && b.aim.y == missed.y &&
+                    (b.p - missed.p).lengthSquared() <= 4 * HULL_HALF * HULL_HALF) return
                 val gap = max(0.0, d - 2 * HULL_HALF)
+                var entrySpeed = sqrt(a.entrySpeed * a.entrySpeed + 2 * IcerPhysics.FORWARD * d)
                 // A long flight cannot keep accelerating as on ice. Once the hull
                 // leaves the last cell, retained air speed tends toward W / (1-f).
                 // Charge the launch speed required *before* the landing move.
@@ -179,9 +200,17 @@ internal object ParkourPath {
                     val drift = airTravel(moves + 1) - 1.0
                     val impulse = IcerPhysics.FORWARD * (moves - drift) / (1.0 - .9f)
                     val needed = max(.0, d - 1 - 2 * HULL_HALF - impulse) / (1 + drift)
-                    val entry = sqrt(state.speed * state.speed + 2 * IcerPhysics.FORWARD * (a.distance + 2 * HULL_HALF))
-                    if (needed > entry + IcerPhysics.FORWARD) return
-                    gap * gap / (moves + 1) + HULL_HALF + needed * needed * settings[IcerParameter.BRAKE_WEIGHT]
+                    // Air damping makes an earlier flight a poor substitute for
+                    // a long runway. Carry its bound to the *next* drop.
+                    val entry = sqrt(a.entrySpeed * a.entrySpeed + 2 * IcerPhysics.FORWARD * (0.5 + HULL_HALF))
+                    val potential = sqrt(state.speed * state.speed + 2 * IcerPhysics.FORWARD * (a.distance + 2 * HULL_HALF))
+                    if (needed > potential + IcerPhysics.FORWARD) return
+                    val retention = .9f.toDouble().pow(moves + 1)
+                    entrySpeed = (entry + IcerPhysics.FORWARD) * retention +
+                        IcerPhysics.FORWARD * (1 - retention) / (1 - .9f) + IcerPhysics.FORWARD
+                    val excess = max(.0, needed - entry)
+                    gap * gap / (moves + 1) + HULL_HALF + needed * needed * settings[IcerParameter.BRAKE_WEIGHT] +
+                        excess * settings[IcerParameter.BRAKE_SQUARED]
                 } else gap
                 val next = cost + d * (1 + b.drag) + (1 - heading.dot(incoming)) * HULL_HALF +
                     flight +
@@ -193,6 +222,7 @@ internal object ParkourPath {
                 }
                 b.cost = next
                 b.distance = a.distance + d
+                b.entrySpeed = entrySpeed
                 b.parent = a
                 queue.add(Visit(b, next))
             }

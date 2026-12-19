@@ -74,4 +74,49 @@ class ParkourTest {
         val route = ParkourRoute(listOf(PadAim(edge.position, 5.0), PadAim(Point2(0.5, 11.5), 4.0)), 2)
         assertTrue(ParkourMotion(route, map, settings).solve(map.measure(edge), 0).isEmpty())
     }
+
+    @Test fun steersBeforeTheDropToClearAWebOnTheNearSideOfAShortPad() {
+        for (side in listOf(-1, 1)) {
+            val map = world().apply {
+                row(0, -1..3, 5)
+                row(side, 8..9, 4)
+                row(2 * side, 13..21, 1)
+                web(0, 4, 8)
+            }.build()
+            val initial = map.measure(start)
+            val course = requireNotNull(ParkourPath.find(initial, map, up, 48.0, settings))
+            val plan = ParkourMotion(course, map, settings).solve(initial, 0)
+            assertTrue(plan.any { it.moved.y == 4.0 && map.sample(it.moved.position, 4.0).ice })
+            assertTrue(plan.none { it.moved.webbed })
+            val firstAir = plan.first { map.sample(it.moved.position, it.moved.y).air }
+            assertTrue(firstAir.moved.velocity.x * side > 0.0)
+            val ride = drive(map, target = 4.0, distance = 8.0)
+            assertTrue(ride.none { it.webbed })
+        }
+    }
+
+    @Test fun lookingBelowTheFirstLandingExtendsTheVerticalWindow() {
+        val map = world().apply {
+            row(0, -2..3, 5)
+            row(0, 7..10, 3)
+            row(1, 14..24, 1)
+        }.build()
+        val limited = IcerSettings(mapOf("drop_depth" to 2.0))
+        val pilot = LocalPilot()
+        var state = start
+        var extended = false
+        for (tick in 0L..85L) {
+            val actual = map.measure(state)
+            val keys = pilot.next(actual, map.slice(state.y), limited, 48, tick, false) { map }
+            val course = pilot.controller.parkour
+            if (tick == 0L) assertEquals(3.0, course?.points?.last()?.y)
+            if (state.y == 3.0 && map.sample(state.position, state.y).ice &&
+                course?.points?.last()?.y == 1.0) extended = true
+            state = requireNotNull(map.resolve(actual, keys))
+            if (state.y == 1.0 && map.sample(state.position, state.y).ice) break
+        }
+        assertTrue(extended)
+        assertEquals(1.0, state.y)
+        assertTrue(map.sample(state.position, state.y).ice)
+    }
 }

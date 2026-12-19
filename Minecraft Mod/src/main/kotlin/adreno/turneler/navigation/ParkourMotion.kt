@@ -56,8 +56,11 @@ internal class ParkourMotion(
             for (parent in beam) for (input in IcerMotion.actions) {
                 val child = expand(parent, input, stride) ?: continue
                 layer.add(child)
-                if (child.grounded >= settle && child.score > best && canCoast(child.state, settle)) {
-                    best = child.score
+                val approaching = dryDrop && child.index <= initialEnd
+                val safeScore = if (approaching) child.score - child.state.speed * settings[BRAKE_WEIGHT] else child.score
+                val buffer = if (approaching) max(settle, aimTicks.toInt()) else settle
+                if (child.grounded >= settle && safeScore > best && canCoast(child.state, buffer)) {
+                    best = safeScore
                     safe = child
                 }
                 // The trajectory can continue straight off a tiny stepping stone.
@@ -74,7 +77,10 @@ internal class ParkourMotion(
             if (trace != null) for (node in beam.take(4)) trace.explore(node.state.position, node.state.y)
             depth += stride
         }
-        var cursor = runway ?: safe ?: return emptyList()
+        // Strong early steering can lose the short-term score before it clears
+        // the near corner of a landing. Try whole take-offs in that case.
+        val crossing = runway ?: if (dryDrop) probeLaunch(start, index, initialEnd) else null
+        var cursor = crossing ?: safe ?: return emptyList()
         val sequence = ArrayList<BoatInput>()
         while (true) {
             val parent = cursor.parent ?: break
@@ -82,6 +88,35 @@ internal class ParkourMotion(
             cursor = parent
         }
         return replay(start, index, sequence.asReversed())
+    }
+
+    private fun probeLaunch(beamRoot: BoatState, index: Int, lip: Int): Node? {
+        val range = (points[lip].p - beamRoot.position).length()
+        if (range > beamRoot.speed * aimTicks + IcerPhysics.FORWARD * aimTicks * aimTicks) return null
+        val fall = fallTicks(beamRoot.y - points[lip + 1].y, -gravity)
+        if (fall >= horizon) return null
+        val root = Node(null, BoatInput.RELEASED, 0, beamRoot, index, settle, .0, .0)
+        val delay = min(horizon - fall, ceil(aimTicks).toInt())
+        var best: Node? = null
+        for (first in IcerMotion.actions) {
+            var lead = root
+            for (n in 1..delay) {
+                if (Thread.currentThread().isInterrupted) return null
+                lead = expand(lead, first, 1) ?: break
+                if (lead.index > lip) break
+                for (second in IcerMotion.actions) {
+                    if (first === second && n > 1) continue
+                    val landing = expand(lead, second, min(horizon - n, delay + fall + settle), lip) ?: continue
+                    if (landing.index <= lip || landing.grounded == 0) continue
+                    if ((best == null || landing.score > best.score) &&
+                        canCoast(landing.state, max(1, settle - landing.grounded))) {
+                        best = landing
+                        trace?.explore(landing.state.position, landing.state.y)
+                    }
+                }
+            }
+        }
+        return best
     }
 
     private fun canCoast(at: BoatState, ticks: Int): Boolean {
@@ -95,8 +130,9 @@ internal class ParkourMotion(
         return true
     }
 
-    private fun expand(parent: Node, input: BoatInput, stride: Int): Node? {
+    private fun expand(parent: Node, input: BoatInput, stride: Int, stopAfter: Int = course.last): Node? {
         var state = parent.state
+        var count = 0
         var i = parent.index
         var grounded = parent.grounded
         var loss = parent.loss
@@ -118,6 +154,8 @@ internal class ParkourMotion(
                     loss += settings[PARTIAL_COST] / moved.bubbleTime
             }
             state = moved
+            count++
+            if (grounded > 0 && i > stopAfter) break
         }
         val p = state.position
         val v = state.velocity
@@ -181,7 +219,7 @@ internal class ParkourMotion(
             settings[AIM_WEIGHT] * aim - settings[SPIN_COST] * spin * spin -
             settings[BRAKE_WEIGHT] * brake - settings[BRAKE_SQUARED] * brake * brake +
             settings[ALONG_WEIGHT] * (if (dropping) along else min(along, remaining / aimTicks))
-        return Node(parent, input, stride, state, i, grounded, loss, score)
+        return Node(parent, input, count, state, i, grounded, loss, score)
     }
 
     private fun diverse(layer: List<Node>): List<Node> {

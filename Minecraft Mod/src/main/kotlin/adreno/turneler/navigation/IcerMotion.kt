@@ -58,7 +58,7 @@ internal class IcerMotion(
             layer.sortByDescending { it.score }
             beam = diverse(layer)
             // A local scan boundary only bounds the forecast. It never signals a finish.
-            if (!route.terminal && beam.first().s >= route.length) break
+            if (!route.terminal && !route.endsAtBank && beam.first().s >= route.length) break
         }
         var node = winner ?: beam.first()
         val reversed = ArrayList<BoatInput>(horizon)
@@ -118,11 +118,16 @@ internal class IcerMotion(
         val overrun = if (!route.terminal && s >= route.length)
             max(0.0, (state.position - route.points.last()).dot(tangent)) else 0.0
         val shift = overrun + max(0.0, reach - (route.length - s)) - min(2 * extra, lead * brake)
-        val thrust = route.point(nextS) + direction * shift - state.position - state.velocity * lead
+        // Don't keep aiming beyond a known cliff. Near the lip reserve time to turn
+        // the bow and shed speed while the hull still has support.
+        val thrust = if (route.endsAtBank && nextS >= route.length)
+            route.points.last() - state.position - state.velocity * lead
+        else route.point(nextS) + direction * shift - state.position - state.velocity * lead
         val aim = Point2.facing(bow(state)).dot(thrust) / sqrt(settings[AIM_SOFTENING] + thrust.lengthSquared())
         val miss = abs(direction.cross(thrust))
         val spin = Math.toDegrees(state.angularVelocity)
-        val score = s - loss + settings[ALONG_WEIGHT] * along - settings[DISTANCE_COST] * focus * offset * offset -
+        val advance = if (route.endsAtBank) min(along, (route.length - s) / lead) else along
+        val score = s - loss + settings[ALONG_WEIGHT] * advance - settings[DISTANCE_COST] * focus * offset * offset -
             settings[MISS_COST] * miss - settings[DRIFT_COST] * abs(drift) + settings[AIM_WEIGHT] * aim -
             settings[SPIN_COST] * spin * spin - settings[BRAKE_WEIGHT] * brake - settings[BRAKE_SQUARED] * brake * brake -
             settings[PASSAGE_COST] * route.passageMiss(s, state, lead)

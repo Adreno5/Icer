@@ -40,6 +40,8 @@ class IcerRoute(
     private class Passage(val s: Double, val p: Point2, val forward: Point2)
     private val passages = ArrayList<Passage>()
     val length get() = arc.last()
+    /** The road ends at a physical edge, rather than at the limit of the scan. */
+    internal val endsAtBank: Boolean
 
     init {
         require(this.points.size >= 2) { "A road needs two distinct points" }
@@ -79,9 +81,9 @@ class IcerRoute(
         // A drawn finish plane never asks the boat to come to a stop.
         val end = line.last()
         val beyond = end + directions.last() * (2 * HULL_HALF + 0.5)
-        val bank = !terminal && !terrain.supportedSweep(end, beyond) &&
+        endsAtBank = !terminal && !terrain.supportedSweep(end, beyond) &&
             terrain.wallDistance(end, directions.last(), 2 * HULL_HALF + 0.5) == null
-        var squared = if (bank) 2 * reverseBudget * HULL_HALF else Double.POSITIVE_INFINITY
+        var squared = if (endsAtBank) 0.0 else Double.POSITIVE_INFINITY
         for (i in line.lastIndex downTo 0) {
             val a = max(0.0, arc[i] - span)
             val b = min(length, arc[i] + span)

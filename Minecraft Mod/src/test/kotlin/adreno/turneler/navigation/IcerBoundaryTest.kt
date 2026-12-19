@@ -38,6 +38,26 @@ class IcerBoundaryTest {
 
     @Test fun twoSafeTicksLeft() = checkShortPlan(2, 1.11)
 
+    @Test fun brakeAtThePhysicalEndEvenAfterTheLastGuideSample() {
+        for (speed in listOf(.025, .06, .09)) {
+            val map = IceTerrain.grid(-14..14, -12..24) { x, z -> x in -2..2 && z <= 6 }
+            val end = Point2(.5, 6.5)
+            val road = IcerRoute(listOf(start, end), map)
+            val controller = IcerController()
+            var state = moving(speed).copy(position = end)
+            var slowest = speed
+            repeat(35) { tick ->
+                val before = IcerPhysics.damp(state, map.friction(state.position))
+                val keys = controller.next(before, map, road, tick = tick.toLong(), inspect = false)
+                val next = requireNotNull(IcerPhysics.resolve(before, keys, map))
+                assertTrue(map.supportedSweep(state.position, next.position), "speed=$speed tick=$tick")
+                state = next
+                slowest = minOf(slowest, state.speed)
+            }
+            assertTrue(slowest < speed / 3, "speed=$speed minimum=$slowest")
+        }
+    }
+
     private fun checkShortPlan(ticks: Int, speed: Double) {
         // S still leaves a sliver of the hull on ice at the last tick. Coasting loses it.
         val map = IceTerrain.grid(-8..8, -8..16) { _, z -> z < ticks }

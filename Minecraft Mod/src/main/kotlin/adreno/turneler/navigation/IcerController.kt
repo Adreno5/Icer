@@ -43,7 +43,8 @@ class IcerController {
 
     internal fun needsSolve(expected: BoatState? = null) =
         used >= plan.size || used >= (settings?.int(IcerParameter.PLAN_REUSE) ?: 0) ||
-            expected != null && !plan[used].before.matches(expected, parkour != null)
+            expected != null && (!plan[used].before.matches(expected, parkour != null) ||
+                parkour?.let { expected.y < it.points[padIndex].y && expected.medium == BoatMedium.ON_LAND } == true)
     var progress = 0.0
         private set
     var status = "正在寻找路线"
@@ -177,21 +178,30 @@ class IcerController {
         val current = old?.locate(state, padIndex, travel, ground) ?: -1
         val follows = old != null && this.settings === settings && tick == expectedTick && current >= 0 &&
             plan.getOrNull(used)?.before?.matches(state, true) == true
-        val reuse = follows && field === volume && used < settings.int(IcerParameter.PLAN_REUSE)
+        val landed = old != null && current >= 0 && ground.ice && old.points[current].y < old.points[padIndex].y
+        val reuse = follows && !landed && field === volume && used < settings.int(IcerParameter.PLAN_REUSE)
         val started = System.nanoTime()
         val trace = if (inspect && !reuse) SearchTrace() else null
-        val course = if (old != null && current >= 0 && (field === volume || ground.air && follows) &&
+        val prior = if (old != null && current >= 0 && (field === volume || ground.air && follows) &&
             (current < old.last || reuse) && (state.position - old.points[current].p).length() <= horizon)
-            old else ParkourPath.find(state, field, direction, horizon.toDouble(), settings, trace) ?: return null
+            old else null
+        // Descending opens a new vertical search window even if the world snapshot
+        // was already present. Extend before crossing the last short landing.
+        val fresh = if (prior == null || landed && prior.points.none { it.water })
+            ParkourPath.find(state, field, direction, horizon.toDouble(), settings, trace) else null
+        var course = when {
+            prior == null -> fresh ?: return null
+            fresh != null && fresh.points.last().y < prior.points.last().y &&
+                fresh.length > prior.length - prior.arc[current] -> fresh
+            else -> prior
+        }
         padIndex = if (course === old) current else 0
-        parkour = course
         volume = field
         this.settings = settings
         route = null
         this.terrain = null
         target = null
         targetTangent = null
-        progress = course.arc[padIndex]
         last = state.position
         expectedTick = tick + 1
         support = when {
@@ -201,19 +211,40 @@ class IcerController {
             ground.water != null -> Support.WATER
             else -> Support.at(terrain, state.position)
         }
-        val motion = ParkourMotion(course, field, settings, trace)
+        var motion = ParkourMotion(course, field, settings, trace)
         if (!reuse) {
-            val retained = if (old === course && follows) motion.replay(state, padIndex, plan.drop(used).map { it.input })
+            val retained = if (follows) motion.replay(state, padIndex, plan.drop(used).map { it.input })
                 else emptyList()
             val found = motion.solve(state, padIndex)
-            search = trace?.snapshot() ?: SearchReading()
             // Replanning must not strand a boat halfway through a verified flight.
             plan = if (retained.isNotEmpty() && (found.isEmpty() ||
                 motion.progress(retained, padIndex) > motion.progress(found, padIndex))) retained else found
+            val end = course.endOfLeg(padIndex)
+            val next = course.points.getOrNull(end + 1)
+            val lead = settings[IcerParameter.AIM_TICKS]
+            if (ground.ice && next != null && !next.water && next.y < state.y &&
+                (plan.isEmpty() || plan.last().moved.y >= state.y) &&
+                course.arc[end] - course.arc[padIndex] < state.speed * lead + IcerPhysics.FORWARD * lead * lead) {
+                trace?.reject(next.p, next.y)
+                val alternative = ParkourPath.find(state, field, direction, horizon.toDouble(), settings, trace, next)
+                if (alternative != null) {
+                    val retry = ParkourMotion(alternative, field, settings, trace)
+                    val steps = retry.solve(state, 0)
+                    if (steps.isNotEmpty() && steps.last().moved.y < state.y) {
+                        course = alternative
+                        motion = retry
+                        plan = steps
+                        padIndex = 0
+                    }
+                }
+            }
+            search = trace?.snapshot() ?: SearchReading()
             solveMillis = (System.nanoTime() - started) / 1e6
             used = 0
             solves++
         }
+        parkour = course
+        progress = course.arc[padIndex]
         val step = plan.getOrNull(used) ?: return release("未找到安全落点")
         val check = field.resolve(state, step.input)
         if (check == null || check.webbed || !step.moved.matches(check, true)) return release("落点已改变，重新计算")
@@ -267,7 +298,7 @@ class IcerController {
         progress = foot.s
         if (!passable(terrain, state.position, foot.point)) return release("无法安全接上路线")
         if (route.finished(state.position, progress)) return release("已通过终点")
-        if (progress >= route.length) return release("等待路线延长")
+        if (progress >= route.length && (!route.endsAtBank || state.speed < 1e-4)) return release("等待路线延长")
 
         // Check each actual road edge up to the preview and the furthest possible first move.
         val lead = settings[IcerParameter.AIM_TICKS]
@@ -384,6 +415,13 @@ class LocalPilot(private val driver: IcerController = IcerController()) {
             val approach = beforeWeb?.let { state.copy(yaw = kotlin.math.atan2(-it.x, it.z)) } ?: state
             beforeWeb = null
             route = generator.generate(approach, terrain, old, horizon.toDouble(), settings, previousS = hint, trace = trace)
+            if (route == null && terrain === this.terrain && old?.endsAtBank == true &&
+                state.speed > 1e-4 && terrain.clear(state.position, old.points.last()) &&
+                terrain.supportedSweep(state.position, old.points.last())) {
+                // At a genuine cliff there may be no more forward samples. Keep the
+                // verified last point as a braking target while the boat is still moving.
+                route = old
+            }
             controller.search = trace?.snapshot() ?: SearchReading()
         }
         val depth = settings.int(IcerParameter.DROP_DEPTH)
