@@ -1,0 +1,5 @@
+# Keep the vendored library intact, including whitespace inside its shader strings.
+/Website/Icer3D/vendor/three.js text eol=lf -whitespace
+/Website/Icer3D.cmd text eol=crlf
+/Website/index.html text eol=lf
+/Agents/skills/icer/SKILL.md text eol=lf

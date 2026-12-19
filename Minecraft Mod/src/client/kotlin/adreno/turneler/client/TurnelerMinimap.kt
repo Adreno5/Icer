@@ -1,55 +1,30 @@
 package adreno.turneler.client
 
-import adreno.turneler.Turneler
 import adreno.turneler.navigation.Point2
+import adreno.turneler.client.mixin.MapGuiAccessor
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.GuiGraphicsExtractor
-import net.minecraft.client.renderer.RenderPipelines
-import net.minecraft.client.renderer.texture.DynamicTexture
+import org.joml.Matrix3x2f
 import kotlin.math.roundToInt
 
-/** Both the position editor and live HUD use the same lens and registered texture. */
+/** Submit a small scene to Minecraft's GUI pass. No pixel buffer or per-frame texture upload. */
 internal class TurnelerMinimap {
-    private val id = Turneler.id("hud/ice_map")
-    private val image = MinimapImage()
-    private var texture: DynamicTexture? = null
+    private val camera = SideCamera()
+    private var bottom = 0.0
     private val open = Phase()
     private var live = Phase()
     private var range = LiveText("10 格")
     private var last: MapReading? = null
-    private var lens: MapLens? = null
     private var centre = Point2.ZERO
-    private var yaw = 0.0
     val fraction get() = open.value
 
-    fun close(client: Minecraft) {
-        if (texture != null) client.textureManager.release(id)
-        texture = null
-        reset()
-    }
+    fun close() = reset()
 
     private fun reset() {
-        image.clear()
         last = null
-        lens = null
+        camera.reset()
         live = Phase()
-    }
-
-    private fun drawImage(client: Minecraft, g: GuiGraphicsExtractor, x: Int, y: Int, side: Int,
-                          data: MapReading, radius: Double, dt: Double) {
-        val n = image.size
-        val tile = texture ?: DynamicTexture("Turneler minimap", n, n, false).also {
-            client.textureManager.register(id, it)
-            texture = it
-        }
-        image.render(MinimapView(centre, yaw, radius, n), data, dt)
-        val pixels = tile.pixels
-        for (row in 0 until n) for (column in 0 until n) {
-            pixels.setPixel(column, row, image.pixels[row * n + column])
-        }
-        tile.upload()
-        g.blit(RenderPipelines.GUI_TEXTURED, id, x, y, 0f, 0f, side, side, n, n, n, n)
     }
 
     fun draw(g: GuiGraphicsExtractor, font: Font, x: Int, y: Int, side: Int, edge: Int, dt: Double,
@@ -65,9 +40,9 @@ internal class TurnelerMinimap {
         if (current != null && player != null) {
             if (last == null) range = LiveText("${current.radius.roundToInt()} 格")
             val partial = client.deltaTracker.getGameTimeDeltaPartialTick(false)
-            val pos = player.getPosition(partial)
+            val pos = (player.vehicle ?: player).getPosition(partial)
             centre = Point2(pos.x, pos.z)
-            yaw = Math.toRadians(player.getViewYRot(partial).toDouble())
+            bottom = pos.y
             last = current
         }
         val reveal = live.step(current != null && player != null || !placing && last != null, dt, 0.18)
@@ -81,11 +56,21 @@ internal class TurnelerMinimap {
             val inner = side - 10
             val divide = if (reading == null) x else mixPixel(x, x + side, reveal)
             if (reading != null) Material.clip(g, x, y, divide, y + height) {
-                val radius = (lens ?: MapLens(reading.radius).also { lens = it }).step(reading.radius, dt)
-                drawImage(client, g, x + 5, y + 5, inner, reading, radius, dt)
+                val view = camera.frame(reading, centre, bottom, dt, 256)
+                val radius = view.radius
+                val visible = minOf(seam, divide, x + side - 5) - x - 5
+                if (visible > 0) {
+                    Material.rect(g, x + 5, y + 5, inner, inner, 8, 0xff172b40.toInt())
+                    val state = BoatMapState(x + 5, y + 5, inner, visible, Matrix3x2f(g.pose()), reading, view)
+                    (g as MapGuiAccessor).`turneler$getGuiState`().addPicturesInPictureState(state)
+                }
                 Material.corners(g, x + 5, y + 5, inner, inner, 8, 8, Material.SURFACE, mask = true)
                 Symbol.MAP.draw(g, x + 9, y + side + 1, 14, Material.PRIMARY)
-                g.text(font, "半径", x + 28, y + side + 4, Material.MUTED, false)
+                val stats = if (reading.checkedCount == 0 && reading.rejectedCount == 0) "侧视"
+                    else "探 ${reading.checkedCount}  弃 ${reading.rejectedCount}" + if (reading.limited) " · 达限" else ""
+                val color = if (reading.limited) Material.ERROR else Material.MUTED
+                val space = side - 75
+                g.text(font, font.plainSubstrByWidth(stats, space), x + 28, y + side + 4, color, false)
                 range.draw(g, font, "${radius.roundToInt()} 格", x + side - 50, y + side + 4, 39, dt, Material.PRIMARY, true)
             }
             if (placing) Material.clip(g, divide, y, x + side, y + height) {

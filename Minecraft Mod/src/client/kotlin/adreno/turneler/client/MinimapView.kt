@@ -3,6 +3,8 @@ package adreno.turneler.client
 import adreno.turneler.navigation.IceTerrain
 import adreno.turneler.navigation.IcerRoute
 import adreno.turneler.navigation.Point2
+import adreno.turneler.navigation.IceVolume
+import adreno.turneler.navigation.PadAim
 import kotlin.math.*
 
 /** Published at tick boundaries. The map never calls the solver, even in a paused screen. */
@@ -12,8 +14,21 @@ data class MapReading(
     val route: IcerRoute? = null,
     val progress: Double = 0.0,
     val trajectory: List<Point2> = emptyList(),
+    val volume: IceVolume? = null,
+    val altitude: Double = 0.0,
+    val velocity: Point2 = Point2.ZERO,
+    val bow: Double = 0.0,
+    val levels: List<Double> = emptyList(),
+    val steps: List<PadAim> = emptyList(),
+    val probes: List<PadAim> = emptyList(),
+    val rejected: List<PadAim> = emptyList(),
+    val checkedCount: Int = 0,
+    val rejectedCount: Int = 0,
+    val limited: Boolean = false,
+    val palette: MapPalette? = null,
 ) {
-    val radius = MinimapView.radius(speed, MinimapView.bend(route, progress))
+    val bend = MinimapView.bend(route, progress)
+    val radius = MinimapView.radius(speed, bend)
 }
 
 /** World X/Z to screen right/down. Yaw is the player's view in radians, independent of boat slip. */
@@ -59,7 +74,7 @@ class MinimapView(val centre: Point2, yaw: Double, val radius: Double, val pixel
         fun radius(speed: Double, bend: Double): Double {
             val v = speed.takeIf { it.isFinite() && it > 0.0 } ?: 0.0
             val angle = bend.takeIf { it.isFinite() && it > 0.0 } ?: 0.0
-            return 5.0 + (5.0 + (MAX_RADIUS - 10.0) * (v / (18.0 + v))) / (1.0 + angle)
+            return 3.0 + (1.0 + (MAX_RADIUS - 4.0) * (v / (24.0 + v))) / (1.0 + angle * .35)
         }
     }
 }
@@ -89,14 +104,15 @@ class HudLayout(screenWidth: Int, screenHeight: Int, map: Boolean, guiScale: Int
     val cardWidth = spacing(164, 211)
     val top = spacing(80, 101)
     val details = spacing(58, 68)
-    val side = top + details - 24
+    val side = top + details + spacing(5, 12)
     val offset = cardWidth + 5
     private val total = offset + side
     // Use native text size where there is room and keep at least one physical pixel elsewhere.
     private val density = max(1.0 / guiScale, min(1.0, screenWidth / 580.0))
-    val scale = minOf(density, screenHeight.toDouble() / (top + details), screenWidth.toDouble() / total)
+    private val fullHeight = if (map) side + 24 else top + details
+    val scale = minOf(density, screenHeight.toDouble() / fullHeight, screenWidth.toDouble() / total)
     val card = (cardWidth * scale).roundToInt()
-    val height = ((top + details) * scale).roundToInt()
+    val height = (fullHeight * scale).roundToInt()
     val mapLeft = (offset * scale).roundToInt()
     val mapSize = if (map) (total * scale).roundToInt() - mapLeft else 0
     val width = if (mapSize > 0) mapLeft + mapSize else card

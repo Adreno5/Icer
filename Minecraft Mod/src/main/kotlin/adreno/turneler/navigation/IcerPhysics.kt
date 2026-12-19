@@ -4,6 +4,11 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
 
+/** Block friction in vanilla is the fraction of velocity retained, so higher is faster.
+ * Cap the comparison at the ice range. Mandatory rim contacts must remain traversable. */
+internal fun IcerSettings.iceCost(retention: Double) =
+    this[IcerParameter.ICE_PREFERENCE] * (.989 - retention.coerceIn(.98, .989))
+
 /** The horizontal ice-boat tick used by Icer diagnostics; yaw and yaw rate mirror float arithmetic. */
 object IcerPhysics {
     private val sine = FloatArray(65536) { index -> sin(index * (2.0 * PI / 65536.0)).toFloat() }
@@ -39,8 +44,9 @@ object IcerPhysics {
         // cos() adds its phase BEFORE truncating the index, independently of sin().
         val acceleration = Point2((sinYaw(yaw) * thrust).toDouble(), (cosYaw(yaw) * thrust).toDouble())
         val velocity = state.velocity + acceleration
-        return BoatState(state.position + velocity, velocity,
-            Math.toRadians(yaw.toDouble()), Math.toRadians(omega.toDouble()), acceleration, state.y)
+        return state.copy(position = state.position + velocity, velocity = velocity,
+            yaw = Math.toRadians(yaw.toDouble()), angularVelocity = Math.toRadians(omega.toDouble()),
+            acceleration = acceleration)
     }
 
     fun step(state: BoatState, input: BoatInput, friction: Double) =
@@ -49,9 +55,11 @@ object IcerPhysics {
     /** Return the simulated state after Entity.move. No writes to the real boat. */
     fun resolve(state: BoatState, input: BoatInput, terrain: NavigationEnvironment): BoatState? {
         val moved = moveAfterDamping(state, input)
-        val velocity = moved.velocity
+        val velocity = if (state.webbed) moved.velocity * .25 else moved.velocity
         val delta = terrain.clip(state.position, velocity) ?: return null
-        if (delta == velocity) return moved
+        val end = if (delta == velocity && !state.webbed) moved.position else state.position + delta
+        val webbed = terrain.webContact(state.position, end, abs(velocity.x) >= abs(velocity.z))
+        if (delta == velocity && !webbed && !state.webbed) return moved
         // Entity.move drops just the component that actually hit a face.
         val epsilon = 1.0e-5f.toDouble()
         val vx = if (abs(velocity.x - delta.x) >= epsilon) 0.0 else velocity.x
@@ -59,6 +67,7 @@ object IcerPhysics {
         val length = delta.lengthSquared()
         val position = if (length > 1.0e-7 || velocity.lengthSquared() - length < 1.0e-7)
             state.position + delta else state.position
-        return moved.copy(position = position, velocity = Point2(vx, vz))
+        return moved.copy(position = position, velocity = if (state.webbed) Point2.ZERO else Point2(vx, vz),
+            webbed = webbed)
     }
 }

@@ -41,7 +41,7 @@ object TurnelerHud : HudElement {
 
     fun placed(x: Int, y: Int) = layout().placed(x, y)
 
-    fun close(client: Minecraft) = minimap.close(client)
+    fun close() = minimap.close()
 
     fun contains(mouseX: Double, mouseY: Double): Boolean {
         val x = left?.value ?: return false
@@ -94,7 +94,9 @@ object TurnelerHud : HudElement {
         val expanded = details.value
         val h = layout.top + (layout.details * expanded).roundToInt()
         val edge = blend(Material.CONTAINER, Material.PRIMARY, editing.value)
-        minimap.draw(g, font, layout.offset, 0, layout.side, edge, dt, showMap, placing)
+        RideTimings.measure("map") {
+            minimap.draw(g, font, layout.offset, 0, layout.side, edge, dt, showMap, placing)
+        }
         if (data.candidates.isNotEmpty()) {
             val trials = diagnostics ?: Reveal(data.candidates).also { diagnostics = it }
             trials.step(data.candidates, dt, 0.05)
@@ -150,7 +152,7 @@ object TurnelerHud : HudElement {
                 val heading = top + layout.spacing(5, 8)
                 val middle = layout.spacing(40, 50)
                 g.text(font, "首刻", pad, heading, Material.MUTED, false)
-                g.text(font, "压冰", middle, heading, Material.MUTED, false)
+                g.text(font, "预演", middle, heading, Material.MUTED, false)
                 val rms = "偏差 (RMS)"
                 g.text(font, rms, w - pad - font.width(rms), heading, Material.MUTED, false)
                 val trials = diagnostics

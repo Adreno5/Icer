@@ -41,7 +41,7 @@ class IcerScenarioTest {
         }
     }
 
-    @Test fun drivesThroughInsetChevronsDotsAndTransverseSeamsWithoutFollowingTheirOutline() {
+    @Test fun detoursAroundFlushSolidChevronsAndDots() {
         for (diagonal in listOf(false, true)) {
             val builder = IceTerrain.Builder(-16..86, -16..80)
             for (z in -12..76) for (x in -10..84) {
@@ -50,14 +50,15 @@ class IcerScenarioTest {
                 val mark = if (diagonal) {
                     x == 8 && z in 8..11 || z == 8 && x in 8..11 || x == z && z in 10..15
                 } else {
-                    z == 8 + abs(x) && abs(x) <= 3 || x == 0 && z in 12..16 || z == 22
+                    z == 8 + abs(x) && abs(x) <= 3 || x == 0 && z in 12..16
                 }
                 builder.floor(x, z, !mark, if (mark) 0.6f else 0.98f)
             }
             val map = builder.build()
             val dot = Point2(if (diagonal) 13.5 else 0.5, 13.5)
             assertFalse(map.ice(dot))
-            assertTrue(map.insideLane(dot))
+            assertFalse(map.insideLane(dot))
+            assertFalse(map.avoidsBank(dot, dot))
             assertTrue(map.friction(dot) < 0.97)
             val ride = Ride(if (diagonal) -PI / 4 else 0.0)
             for (tick in 1..200) {
@@ -65,9 +66,10 @@ class IcerScenarioTest {
                 if (tick == 1) {
                     val line = ride.pilot.route!!.points
                     assertTrue(line.last().z > 25, line.last().toString())
-                    for (p in line.takeWhile { it.z < 25 })
-                        assertEquals(if (diagonal) p.z else 0.5, p.x, 0.25, p.toString())
+                    for ((a, b) in line.zipWithNext()) assertTrue(map.avoidsBank(a, b))
                 }
+                val p = ride.state.position
+                assertTrue(map.iceBlock(floor(p.x).toInt(), floor(p.z).toInt()), p.toString())
                 if (ride.state.position.z >= 25) break
             }
             assertTrue(ride.state.position.z >= 25, ride.state.toString())

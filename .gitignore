@@ -38,3 +38,13 @@ hs_err_*.log
 replay_*.log
 *.hprof
 *.jfr
+
+# Local work sessions and generated data
+.pi/
+logs/
+.kotlin/
+__pycache__/
+*.pyc
+Website/harness/tmp/
+Website/icer-assets.json
+Website/mc/

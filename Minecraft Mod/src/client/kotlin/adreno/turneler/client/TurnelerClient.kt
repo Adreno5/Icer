@@ -7,6 +7,7 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry
+import net.fabricmc.fabric.api.client.rendering.v1.PictureInPictureRendererRegistry
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents
 import net.minecraft.client.KeyMapping
 
@@ -24,7 +25,7 @@ object TurnelerClient : ClientModInitializer {
         pilot = BoatPilot(config)
         ClientLifecycleEvents.CLIENT_STOPPING.register {
             pilot.close()
-            TurnelerHud.close(it)
+            TurnelerHud.close()
         }
         configKey =
             KeyMappingHelper.registerKeyMapping(
@@ -47,6 +48,7 @@ object TurnelerClient : ClientModInitializer {
             pilot.renderGizmos()
         }
 
+        PictureInPictureRendererRegistry.register { BoatMapRenderer() }
         HudElementRegistry.addLast(Turneler.id("hud"), TurnelerHud)
     }
 }

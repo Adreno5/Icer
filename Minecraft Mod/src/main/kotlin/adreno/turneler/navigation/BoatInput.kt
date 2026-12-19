@@ -11,4 +11,3 @@ data class BoatInput(
         val RELEASED = BoatInput(false, false, false, false)
     }
 }
-

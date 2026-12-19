@@ -31,6 +31,7 @@ internal class IcerMotion(
         var winner: Node? = null
         var bestArrival = Double.POSITIVE_INFINITY
         for (depth in 0 until horizon step STRIDE) {
+            if (Thread.currentThread().isInterrupted) return emptyList()
             val layer = ArrayList<Node>(beam.size * actions.size)
             for (parent in beam) for (input in actions) {
                 val child = expand(parent, input, minOf(STRIDE, horizon - depth)) ?: continue
@@ -82,7 +83,7 @@ internal class IcerMotion(
             val measured = if (parent.parent == null && steps == 0) state
                 else IcerPhysics.damp(state, terrain.friction(state.position))
             val moved = IcerPhysics.resolve(measured, input, terrain) ?: return null
-            if (!terrain.supportedSweep(state.position, moved.position)) return null
+            if (moved.webbed || !terrain.supportedSweep(state.position, moved.position)) return null
             val delta = moved.position - state.position
             val distance = delta.length()
             val foot = route.project(moved.position, s, distance)
@@ -100,6 +101,8 @@ internal class IcerMotion(
             val weight = if (drag > 0.0 && route.frictionAt(s) < settings[DRAG_THRESHOLD]) min(1.0, distance) else 1.0
             loss += (if (wall) settings[WALL_OFFSET_COST] else settings[OFFSET_COST] * focus) * offset * offset +
                 settings[DRAG_COST] * drag * weight
+            if (terrain is IceTerrain && terrain.hasFasterIce && f < .989)
+                loss += max(0.0, settings.iceCost(f) - settings.iceCost(route.frictionAt(s))) * min(1.0, distance)
             if (route.finished(state.position, s)) break
         }
 
@@ -121,7 +124,8 @@ internal class IcerMotion(
         val spin = Math.toDegrees(state.angularVelocity)
         val score = s - loss + settings[ALONG_WEIGHT] * along - settings[DISTANCE_COST] * focus * offset * offset -
             settings[MISS_COST] * miss - settings[DRIFT_COST] * abs(drift) + settings[AIM_WEIGHT] * aim -
-            settings[SPIN_COST] * spin * spin - settings[BRAKE_WEIGHT] * brake - settings[BRAKE_SQUARED] * brake * brake
+            settings[SPIN_COST] * spin * spin - settings[BRAKE_WEIGHT] * brake - settings[BRAKE_SQUARED] * brake * brake -
+            settings[PASSAGE_COST] * route.passageMiss(s, state, lead)
         return Node(parent, input, steps, state, s, loss, score, offset, along, drift)
     }
 
@@ -149,7 +153,7 @@ internal class IcerMotion(
         var before = start
         for (input in keys) {
             val next = IcerPhysics.resolve(before, input, terrain) ?: return emptyList()
-            if (!terrain.supportedSweep(before.position, next.position)) return emptyList()
+            if (next.webbed || !terrain.supportedSweep(before.position, next.position)) return emptyList()
             plan.add(DriveStep(before, input, next))
             before = IcerPhysics.damp(next, terrain.friction(next.position))
         }
@@ -172,7 +176,7 @@ internal class IcerMotion(
                 for ((index, step) in plan.withIndex()) {
                     val moved = IcerPhysics.resolve(state, if (index == 0) first else step.input, terrain)
                         ?: return@map ThrottleTrial(first, false, null)
-                    supported = supported && terrain.supportedSweep(state.position, moved.position)
+                    supported = supported && !moved.webbed && terrain.supportedSweep(state.position, moved.position)
                     squared += (moved.position - step.moved.position).lengthSquared()
                     state = IcerPhysics.damp(moved, terrain.friction(moved.position))
                 }

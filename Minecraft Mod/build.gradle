@@ -29,6 +29,16 @@ fabricApi {
 	configureDataGeneration {
 		client = true
 	}
+	// Opt-in only. Keep the test world and commands out of normal builds and play sessions.
+	if (project.hasProperty("boatSmoke")) {
+		configureTests {
+			createSourceSet = true
+			modId = "turneler_test"
+			enableGameTests = false
+			enableClientGameTests = true
+			clearRunDirectory = false
+		}
+	}
 }
 
 dependencies {
@@ -45,6 +55,16 @@ dependencies {
 
 test {
 	useJUnitPlatform()
+}
+
+// Optional offline evaluation. Run after exporting maps with Website/harness/parkour-export.mjs.
+tasks.register("boatBenchmark", JavaExec) {
+	dependsOn testClasses
+	classpath = sourceSets.test.runtimeClasspath
+	mainClass = "adreno.turneler.navigation.ParkourBenchmark"
+	maxHeapSize = "1g"
+	args providers.gradleProperty("boatMaps").getOrElse("build/icer/maps"),
+		providers.gradleProperty("boatReport").getOrElse("build/icer/results.csv")
 }
 
 processResources {

@@ -5,9 +5,10 @@ import adreno.turneler.navigation.Point2
 import kotlin.math.*
 
 /** One reusable ARGB tile for the HUD. No graphics resources or live world access here. */
-class MinimapImage {
+internal class MinimapImage {
     val size = 256
     val pixels = IntArray(size * size)
+    private val raster = MapRaster(size, pixels)
     private val road = RouteStroke()
     private val drift = RouteStroke()
     private var marker = Phase()
@@ -22,10 +23,63 @@ class MinimapImage {
     private var direction = Point2.ZERO
 
     fun clear() {
+        raster.clear()
         road.settle(false)
         drift.settle(false)
         arrow = null
         marker = Phase()
+    }
+
+    fun render3d(view: SideView, data: MapReading) = render3d(view, data, null)
+
+    internal fun render3d(view: SideView, data: MapReading, assets: MapAssets?) {
+        raster.draw(view, data, assets)
+        val blue = 0xFF53C9FF.toInt()
+        val green = 0xFF5BEEAD.toInt()
+        fun segment(a: Point2, b: Point2, width: Double, color: Int) {
+            line(a, b, width + 1.1, rim)
+            line(a, b, width, color)
+        }
+        fun probe(mark: adreno.turneler.navigation.PadAim, color: Int) {
+            val p = view.project(mark.p, mark.y + .18)
+            line(p, p, 1.65, color)
+        }
+        for (p in data.probes) probe(p, 0xFFFFD060.toInt())
+        for (p in data.rejected) probe(p, 0xFFFF6962.toInt())
+        val route = data.route
+        if (route != null) {
+            var s = data.progress
+            val stop = min(route.length, s + 2 * view.radius)
+            var p = view.project(route.point(s), data.altitude + .07)
+            while (s < stop) {
+                s = min(stop, s + .5)
+                val q = view.project(route.point(s), data.altitude + .07)
+                segment(p, q, 2.0, green)
+                p = q
+            }
+        }
+        for (i in 1 until data.steps.size) {
+            val a = data.steps[i - 1]
+            val b = data.steps[i]
+            if (abs(a.y - b.y) > .01) {
+                probe(b, green)
+                continue
+            }
+            segment(view.project(a.p, a.y + .07), view.project(b.p, b.y + .07), 2.0, green)
+        }
+        for (i in 1 until data.trajectory.size) {
+            val a = data.trajectory[i - 1]
+            val b = data.trajectory[i]
+            if ((b - view.boat).lengthSquared() < .85) continue
+            val p = view.project(a, (data.levels.getOrNull(i - 1) ?: data.altitude) + .22)
+            val q = view.project(b, (data.levels.getOrNull(i) ?: data.altitude) + .22)
+            segment(p, q, 1.35, blue)
+        }
+        val centre = view.project(view.boat, view.bottom + .76)
+        val under = view.project(view.boat, view.bottom + .63)
+        val w = if (assets == null) 4.0 else 2.0
+        segment(centre - Point2(w * 2, 0.0), under, 1.4, -1)
+        segment(centre + Point2(w * 2, 0.0), under, 1.4, -1)
     }
 
     fun render(view: MinimapView, data: MapReading, dt: Double) {
@@ -111,9 +165,8 @@ class MinimapImage {
 
     private fun trace(stroke: RouteStroke, view: MinimapView, terrain: IceTerrain, dt: Double,
                       width: Double, color: Int) {
-        stroke.draw(dt, 1.0) { points, trim, from, to, _ ->
-            if (points.size < 2 || from >= to) return@draw
-            val start = trim + from * (points.lastIndex - trim)
+        stroke.draw(1.0) { points, trim, to ->
+            val start = trim
             val end = trim + to * (points.lastIndex - trim)
             for (i in floor(start).toInt() until ceil(end).toInt()) {
                 val p = points[i]

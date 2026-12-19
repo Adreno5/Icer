@@ -3,7 +3,10 @@
 	"package": "adreno.turneler.client.mixin",
 	"compatibilityLevel": "JAVA_25",
 	"client": [
-		"BoatControlMixin"
+		"BoatControlMixin",
+		"SectionRevisionMixin",
+		"WebContactAccessor",
+		"MapGuiAccessor"
 	],
 	"injectors": {
 		"defaultRequire": 1

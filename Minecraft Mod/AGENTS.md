@@ -8,7 +8,7 @@ a local terrain path search and a measured per-tick input planner.
 Loom uses `splitEnvironmentSourceSets()`.
 
 - `src/main/kotlin/adreno/turneler/navigation/`: platform-free geometry, state/input types,
-  `IcerPathGenerator`, `IcerRoute`, `IcerMotion`, `IcerController`, `IcerPhysics`, `IcerSettings` and its parameter registry.
+  `IceVolume`, `ParkourPath`, `ParkourMotion`, `BoatWater`, `IcerPathGenerator`, `IcerRoute`, `IcerMotion`, `IcerController`, `IcerPhysics`, `IcerSettings` and its parameter registry.
 - `src/main/kotlin/adreno/turneler/Turneler.kt`: mod initializer and identifier helper.
 - `src/client/kotlin/adreno/turneler/client/`: client entrypoint, `BoatPilot`, `MinecraftTerrain`,
   config, native settings widgets and HUD.
@@ -23,8 +23,9 @@ Loom uses `splitEnvironmentSourceSets()`.
 ## Hard invariant: navigation stays platform-free
 
 Nothing under `adreno.turneler.navigation` may import `net.minecraft.*` or `net.fabricmc.*`.
-World access goes through `NavigationEnvironment`: boolean `iceBlock` and full-hull `ice`, swept
-`clear`, and block `friction`. Implement world/entity queries client-side in `MinecraftTerrain`.
+Copy all world and entity data in `MinecraftTerrain` on the client thread. Use immutable
+`IceVolume` and `IceTerrain` snapshots for navigation and speculative work. Recheck the
+measurement, tick, settings and geometry before accepting a result from `PilotForecast`.
 
 ## Commands
 
@@ -34,6 +35,8 @@ Use the Gradle wrapper from the repository root (Gradle 9.5.1, JDK 25 or newer):
 ./gradlew build
 ./gradlew test
 ./gradlew test --tests "*IcerTest*"
+./gradlew boatBenchmark  # export maps as described in README first
+./gradlew -PboatSmoke runClientGameTest
 ./gradlew runClient
 ./gradlew runServer
 ./gradlew runDatagen
@@ -79,7 +82,10 @@ The authority is `docs/boat-physics-26.2.md`.
 - Released steering leaves residual rotation and needs counter-steering.
 - Continuous positive-area ice contact can support the boat. Use full-hull coverage to measure
   lateral room in IcerRoute. Keep support, collision checks and friction separate.
-- Resolve horizontal collisions before checking the swept displacement. The model excludes
-  water, steps, other entities and server corrections.
+- Resolve Y on the old footprint, then the larger horizontal axis, X first on ties. Reject swept
+  web contact, ejection, unknown terrain and centre crossings over flush dry banks. Allow rim contact.
+  Verify drops through landing. Keep water flow, bubble state and air gravity separate from ice drag.
+- Keep the true finish, seed, placement order and witness key sequence out of the local controller.
+  Report generator, offline driving and real-client results separately. Keep failures in reports.
 - Test width changes with IcerWidthTest and IcerScenarioTest. IcerRegressionTest writes
   build/icer/combined.csv for replay comparisons. Run the full Gradle build before publishing.

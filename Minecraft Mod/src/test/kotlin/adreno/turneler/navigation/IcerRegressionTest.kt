@@ -158,7 +158,7 @@ class IcerRegressionTest {
         val row = listOf(id, arrived, n, n / 20.0, progress / n, sqrt(sum / n), peak, partial, centre, off,
             driver.solves, timings.average(), timings[(n * 0.95).toInt()], wallLog, sha(keys), sha(states.joinToString()))
         Files.writeString(csv, row.joinToString(",") + "\n", java.nio.file.StandardOpenOption.APPEND)
-        return arrived && off == 0
+        return arrived && off == 0 && centre == 0
     }
 
     private fun mask(key: BoatInput) = (if (key.forward) 1 else 0) + (if (key.left) 2 else 0) +

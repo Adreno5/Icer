@@ -12,9 +12,14 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(AbstractBoat.class)
 public abstract class BoatControlMixin {
     @Shadow private float deltaRotation;
+    @Shadow private float outOfControlTicks;
+    @Shadow private double lastYd;
+    @Shadow private AbstractBoat.Status status;
+    @Shadow private int getBubbleTime() { throw new AssertionError(); }
 
     @Inject(method = "controlBoat", at = @At("HEAD"))
     private void turneler$applyPursuit(CallbackInfo ci) {
-        TurnelerClient.INSTANCE.getPilot().controlBoat(Minecraft.getInstance(), (AbstractBoat) (Object) this, deltaRotation);
+        TurnelerClient.INSTANCE.getPilot().controlBoat(Minecraft.getInstance(), (AbstractBoat) (Object) this,
+                deltaRotation, status.name(), getBubbleTime(), (int) outOfControlTicks, lastYd);
     }
 }

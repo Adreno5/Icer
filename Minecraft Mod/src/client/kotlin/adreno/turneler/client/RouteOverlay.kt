@@ -5,7 +5,7 @@ import net.minecraft.gizmos.Gizmos
 import net.minecraft.world.phys.Vec3
 import kotlin.math.*
 
-/** Draw in world space. Two clipped strokes share a seam, so a new plan never cuts a corner. */
+/** Draw in world space. Only the current, validated preview is eligible for display. */
 internal class RouteOverlay {
     private val clock = FrameClock()
     private val open = Phase()
@@ -37,10 +37,13 @@ internal class RouteOverlay {
             cursor = if (old == null || next == null) null else Follow(next.project(old, hint, 0.0).s)
             route = next
         }
-        road.replace(next?.points.orEmpty(), next?.vertexAt(controller.progress) ?: 0.0)
+        val pads = controller.parkour?.points?.drop(controller.padIndex).orEmpty()
+        if (next != null) road.replace(next.points, next.vertexAt(controller.progress))
+        else road.replace(pads.map { it.p }, heights = pads.map { it.y + height - (controller.levels.firstOrNull() ?: height) })
         origin = position
         aim = controller.target?.let { controller.targetProgress }
-        motion.replace(controller.trajectory)
+        val base = controller.levels.firstOrNull() ?: height
+        motion.replace(controller.trajectory, heights = controller.levels.map { height + .06 + it - base })
     }
 
     fun draw(visible: Boolean, onTop: Boolean, position: Point2?, external: Boolean) {
@@ -66,8 +69,8 @@ internal class RouteOverlay {
             }
             return
         }
-        road.draw(dt, amount, y, cover)
-        motion.draw(dt, amount, y + 0.06, cover)
+        road.draw(amount, y, cover)
+        motion.draw(amount, y + 0.06, cover)
         drawAim(dt, amount, cover, visible)
     }
 
@@ -131,38 +134,55 @@ internal class RouteOverlay {
     private inner class Stroke(private val color: Int, private val width: Float) {
         private val stroke = RouteStroke()
 
-        fun settle(mounted: Boolean) = stroke.settle(mounted)
-        fun replace(points: List<Point2>, start: Double = 0.0) = stroke.replace(points, start)
+        private var levels = emptyList<Double>()
 
-        fun draw(dt: Double, amount: Double, height: Double, cover: Double) {
-            stroke.draw(dt, amount) { points, skip, from, to, outgoing ->
-                render(points, skip, from, to, height, cover, outgoing)
-            }
+        fun settle(mounted: Boolean) {
+            stroke.settle(mounted)
+            if (!mounted) levels = emptyList()
         }
 
-        private fun render(points: List<Point2>, skip: Double, from: Double, to: Double, height: Double,
-                           cover: Double, outgoing: Boolean) {
-            if (from >= to || points.size < 2) return
-            // Trim at the interpolated boat, including the partly covered segment.
-            // The outgoing and incoming strokes each keep their own vertex spacing.
-            val startIndex = cameraBoat?.let { visibleStart(points, skip, it, clearance) } ?: skip
-            val a = startIndex + from * (points.lastIndex - startIndex)
-            val b = min(points.lastIndex.toDouble(), startIndex + to * (points.lastIndex - startIndex))
-            if (a >= b) return
-            val split = cover * points.lastIndex
-            for (i in floor(a).toInt() until ceil(b).toInt()) {
-                val p = points[i]
-                val delta = points[i + 1] - p
-                val start = p + delta * max(0.0, a - i)
-                val end = p + delta * min(1.0, b - i)
-                val glint = if (outgoing) 0.0 else stretch(to) * ease((i + 1 - b + 2) / 2)
-                val tint = blend(color, 0xFFE4FAFF.toInt(), glint)
-                val weight = width + 1.5f * glint.toFloat()
-                if (split > max(i.toDouble(), a) && split < min(i + 1.0, b)) {
-                    val mid = p + delta * (split - i)
-                    ink(start, mid, height, tint, weight, true)
-                    ink(mid, end, height, tint, weight, false)
-                } else ink(start, end, height, tint, weight, split >= min(i + 1.0, b))
+        fun replace(points: List<Point2>, start: Double = 0.0, heights: List<Double> = emptyList()) {
+            levels = heights
+            stroke.replace(points, start)
+        }
+
+        fun draw(amount: Double, height: Double, cover: Double) {
+            stroke.draw(amount) drawStroke@ { points, skip, to ->
+                val a = cameraBoat?.let { visibleStart(points, skip, it, clearance) } ?: skip
+                val b = min(points.lastIndex.toDouble(), a + to * (points.lastIndex - a))
+                if (a >= b) return@drawStroke
+                val split = cover * points.lastIndex
+                var i = floor(a).toInt()
+                while (i < ceil(b).toInt()) {
+                    val p = points[i]
+                    var j = i + 1
+                    val axis = points[j] - p
+                    val h0 = levels.getOrNull(i) ?: height
+                    // Combine only consecutive collinear edges at exactly the same height.
+                    while (j < floor(b).toInt() && (levels.getOrNull(j) ?: height) == h0 &&
+                        (levels.getOrNull(j + 1) ?: height) == h0 && (j <= split) == (j + 1 <= split)) {
+                        val d = points[j + 1] - points[j]
+                        if (axis.dot(d) <= 0 || abs(axis.cross(d)) > 1e-12) break
+                        j++
+                    }
+                    val h1 = levels.getOrNull(j) ?: height
+                    val t0 = max(0.0, a - i)
+                    val t1 = min(1.0, b - j + 1)
+                    val start = p + axis * t0
+                    val end = points[j - 1] + (points[j] - points[j - 1]) * t1
+                    val fromY = h0 + (h1 - h0) * t0
+                    val toY = h0 + (h1 - h0) * t1
+                    val glint = stretch(to) * ease((j - b + 2) / 2)
+                    val tint = blend(color, 0xFFE4FAFF.toInt(), glint)
+                    val weight = width + 1.5f * glint.toFloat()
+                    // The actual airborne arc is in the blue tick samples. A green
+                    // chord between two floors would falsely imply a straight jump.
+                    if ((this !== road || h0 == h1) && (start != end || fromY != toY)) {
+                        val gizmo = Gizmos.line(Vec3(start.x, fromY, start.z), Vec3(end.x, toY, end.z), tint, weight)
+                        if (j <= split) gizmo.setAlwaysOnTop()
+                    }
+                    i = j
+                }
             }
         }
     }

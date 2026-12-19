@@ -37,6 +37,8 @@ class IcerRoute(
     private val focus = DoubleArray(arc.size) { 1.0 }
     private val walls = BooleanArray(arc.size)
     private val retention = DoubleArray(arc.size)
+    private class Passage(val s: Double, val p: Point2, val forward: Point2)
+    private val passages = ArrayList<Passage>()
     val length get() = arc.last()
 
     init {
@@ -49,6 +51,28 @@ class IcerRoute(
             (next - previous).unit((line[i] - previous).unit())
         }
         val span = settings[IcerParameter.CURVATURE_SPAN]
+        // Select the closest point on this arm beside each web. Estimate the through
+        // direction from both banks of the bend, not its short approach diagonal.
+        if (terrain is IceTerrain && terrain.hasWebs) {
+            val closest = HashMap<Point2, Int>()
+            for ((i, p) in line.withIndex()) {
+                val x = floor(p.x).toInt()
+                val z = floor(p.z).toInt()
+                for (u in x-2..x+2) for (v in z-2..z+2) {
+                    if (!terrain.webAt(u, v)) continue
+                    val centre = Point2(u + .5, v + .5)
+                    val old = closest[centre]
+                    if (old == null || (p - centre).lengthSquared() < (line[old] - centre).lengthSquared())
+                        closest[centre] = i
+                }
+            }
+            for ((centre, i) in closest.entries.sortedBy { it.value }) {
+                val s = arc[i]
+                val axis = (point(s + span) - point(s - span)).unit(directions[i])
+                if (abs((line[i] - centre).dot(axis)) < 2 * HULL_HALF)
+                    passages.add(Passage(s, line[i], axis))
+            }
+        }
         val reverseBudget = IcerPhysics.FORWARD * settings[IcerParameter.BRAKE_RESERVE]
         // A scan cut short by the horizon has room to continue. At a real drop
         // in support we must reserve braking distance before the last tile.
@@ -68,7 +92,12 @@ class IcerRoute(
                 val drag = (1.0 - friction) * sqrt(squared)
                 squared += 2.0 * (arc[i + 1] - arc[i]) * (reverseBudget + drag)
             }
-            if (curvature > 1e-9) squared = min(squared, IcerPhysics.FORWARD / curvature)
+            val normal = directions[i].normal()
+            val left = terrain.clearance(line[i], normal)
+            val room = if (left <= 1.5) 0.0 else
+                max(0.0, min(left, terrain.clearance(line[i], normal * -1.0)) - 1.5)
+            focus[i] = 1.0 / (1.0 + 4.0 * room)
+            if (curvature > 1e-9) squared = min(squared, IcerPhysics.FORWARD * (1 / curvature + room))
             limits[i] = sqrt(squared)
             if (squared.isFinite()) {
                 val reach = terrain.wallDistance(line[i], directions[i], settings[IcerParameter.WALL_REACH])
@@ -81,13 +110,7 @@ class IcerRoute(
         var nextWall = 0
         for (i in line.indices) {
             while (nextWall < line.size && (!walls[nextWall] || arc[nextWall] < arc[i] - reach)) nextWall++
-            if (nextWall < line.size && arc[nextWall] <= arc[i] + reach) continue
-            val p = line[i]
-            val normal = Point2(-directions[i].z, directions[i].x)
-            val left = terrain.clearance(p, normal)
-            if (left <= 1.5) continue
-            val room = min(left, terrain.clearance(p, normal * -1.0)) - 1.5
-            if (room > 0.0) focus[i] = 1.0 / (1.0 + 4.0 * room)
+            if (nextWall < line.size && arc[nextWall] <= arc[i] + reach) focus[i] = 1.0
         }
     }
 
@@ -97,7 +120,7 @@ class IcerRoute(
         val end = p + axis * distance
         for (x in firstCell(min(p.x, end.x))..lastCell(max(p.x, end.x))) {
             for (z in firstCell(min(p.z, end.z))..lastCell(max(p.z, end.z))) {
-                if (iceBlock(x, z)) continue
+                if (iceBlock(x, z) && (this !is IceTerrain || !webAt(x, z))) continue
                 val cell = IceObstacle(x.toDouble(), z.toDouble(), x + 1.0, z + 1.0)
                 distance = min(distance, cell.entry(p, axis.x, axis.z))
                 if (distance <= 1.5) return distance
@@ -107,6 +130,31 @@ class IcerRoute(
     }
 
     internal fun offsetWeight(s: Double) = focus[nearest(s)]
+
+    /** Cross-track miss from coasting to the near and far faces. A far aim point
+     * can be perfectly straight while the swept hull intersects a hazard en route. */
+    internal fun passageMiss(s: Double, state: BoatState, lead: Double): Double {
+        if (passages.isEmpty()) return 0.0
+        for (gate in passages) {
+            if (gate.s < s - 2 * HULL_HALF) continue
+            if (gate.s > s + 2 * lead * state.speed + 4 * HULL_HALF) break
+            val axis = gate.forward
+            val speed = state.velocity.dot(axis)
+            if (speed <= IcerPhysics.FORWARD) continue
+            val to = gate.p - state.position
+            val distance = to.dot(axis)
+            val half = (HULL_HALF + .5) * (abs(axis.x) + abs(axis.z))
+            if (distance < -half) continue
+            val t = max(0.0, distance - half) / speed
+            if (t >= lead * 2) continue
+            val side = axis.cross(to)
+            val drift = axis.cross(state.velocity)
+            val enter = abs(side - drift * t)
+            val exit = abs(side - drift * ((distance + half) / speed))
+            return max(enter, exit) * min(1.0, 2.0 - t / lead)
+        }
+        return 0.0
+    }
 
     internal fun distanceAt(index: Int) = arc[index]
 
@@ -144,6 +192,14 @@ class IcerRoute(
     }
 
     internal fun frictionAt(s: Double) = retention[nearest(s)]
+    internal fun dragCost(span: Double, settings: IcerSettings): Double {
+        var cost = 0.0
+        for (i in 1..arc.lastIndex) {
+            cost += (min(span, arc[i]) - arc[i - 1]) * settings.iceCost(retention[i])
+            if (arc[i] >= span) break
+        }
+        return cost
+    }
     fun speedLimit(s: Double) = limits[nearest(s)]
     fun wallAhead(s: Double) = walls[nearest(s)]
 

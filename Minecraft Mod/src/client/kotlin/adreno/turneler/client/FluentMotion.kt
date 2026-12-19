@@ -69,7 +69,7 @@ internal fun ease(t: Double) = t.coerceIn(0.0, 1.0).let { it * it * (3 - 2 * it)
 
 internal fun mixPixel(a: Int, b: Int, t: Double) = a + ((b - a) * t).roundToInt()
 
-internal fun blend(a: Int, b: Int, t: Double): Int {
+fun blend(a: Int, b: Int, t: Double): Int {
     fun channel(shift: Int) = mixPixel((a ushr shift) and 255, (b ushr shift) and 255, t) shl shift
     return channel(24) or channel(16) or channel(8) or channel(0)
 }

@@ -41,6 +41,12 @@ interface NavigationEnvironment {
     /** Lane geometry only. Never use a marking as physical ice support. */
     fun laneBlock(x: Int, z: Int): Boolean = iceBlock(x, z)
 
+    fun avoidsBank(from: Point2, to: Point2): Boolean = true
+
+    /** A web slows movement, but supplies neither collision nor friction. */
+    fun avoidsWeb(from: Point2, to: Point2): Boolean = true
+    fun webContact(from: Point2, to: Point2, xFirst: Boolean): Boolean = false
+
     fun insideLane(position: Point2): Boolean {
         for (x in firstCell(position.x)..lastCell(position.x))
             for (z in firstCell(position.z)..lastCell(position.z))
@@ -70,7 +76,7 @@ interface NavigationEnvironment {
      * Checking those exact events and both endpoints therefore covers the entire chord.
      */
     fun supportedSweep(from: Point2, to: Point2): Boolean {
-        if (!touchesIce(from) || !touchesIce(to)) return false
+        if (!touchesIce(from) || !touchesIce(to) || !avoidsBank(from, to) || !avoidsWeb(from, to)) return false
         val dx = to.x - from.x
         val dz = to.z - from.z
         if (dx != 0.0) {
@@ -107,6 +113,8 @@ interface NavigationEnvironment {
     fun friction(position: Point2): Double
 }
 
+enum class BoatMedium { ON_LAND, IN_AIR, IN_WATER, UNDER_WATER, UNDER_FLOWING_WATER }
+
 data class BoatState(
     val position: Point2,
     val velocity: Point2,
@@ -114,6 +122,16 @@ data class BoatState(
     val angularVelocity: Double,
     val acceleration: Point2 = Point2.ZERO,
     val y: Double = 0.0,
+    /** Same phase as velocity. At controlBoat this already contains this tick's gravity. */
+    val vy: Double = 0.0,
+    /** Last getStatus/floatBoat result, needed for the air-to-water transition. */
+    val medium: BoatMedium = BoatMedium.ON_LAND,
+    val bubbleTime: Int = 0,
+    val underwaterTicks: Int = 0,
+    val ejected: Boolean = false,
+    val lastYd: Double = vy,
+    /** Entity.move consumes the multiplier left by the previous block effect. */
+    val webbed: Boolean = false,
 ) {
     val speed get() = velocity.length()
     val forward get() = Point2.facing(yaw)

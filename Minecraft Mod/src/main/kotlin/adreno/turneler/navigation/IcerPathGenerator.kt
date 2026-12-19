@@ -1,6 +1,7 @@
 package adreno.turneler.navigation
 
 import java.util.PriorityQueue
+import java.util.concurrent.CompletableFuture
 import kotlin.math.*
 
 /** One terrain snapshot per search. No previous search state survives a map edit. */
@@ -12,10 +13,119 @@ class IcerPathGenerator {
         horizon: Double,
         settings: IcerSettings = IcerSettings.DEFAULT,
         previousS: Double = 0.0,
+        trace: SearchTrace? = null,
     ): IcerRoute? {
         if (!horizon.isFinite() || horizon <= 0 || !terrain.passableChord(state.position, state.position)) return null
+        val foot = previous?.project(state.position, previousS, state.speed)
+        val approach = if (foot == null) state.forward else {
+            val behind = previous.point(foot.s - settings[IcerParameter.CURVATURE_SPAN])
+            (foot.point - behind).unit(foot.tangent)
+        }
+        // A drifting boat can already have turned its bow towards the next corner.
+        // Use actual movement to recognise the through road, keeping the incoming arm at rest.
+        val heading = if (state.speed > IcerPhysics.FORWARD &&
+            (previous == null || state.travel.dot(approach) > 0.0)) state.travel else approach
+        val ray = state.position + heading * horizon
+        val retained = foot != null && terrain.passableChord(state.position, foot.point)
+        val bias = settings[IcerParameter.FORWARD_PREFERENCE]
+        val diverges = previous != null && foot != null && previous.points.last().let {
+            val ahead = it - foot.point
+            ahead.dot(heading) + HULL_HALF < (previous.length - foot.s) * bias
+        }
+        if ((!retained || diverges) && through(state.position, ray, terrain)) {
+            val line = fastLane(state.position, ray, terrain, settings)
+            if (trace != null) for (p in sampleChords(line)) trace.explore(p, state.y)
+            return checkedRoad(line, terrain, settings, false)
+        }
+        // A short guide has already reached its local frontier. Searching again *from*
+        // the capped endpoint would rotate across its width and then follow our own wake.
+        if (!retained) return extend(state, terrain, null, horizon, settings, heading, trace)
+        if (previous.length - foot.s <= horizon / 2)
+            return extend(state, terrain, null, horizon, settings, approach, trace)
+
+        // Keep independent searches independent of scheduling. Only immutable terrain can
+        // leave this thread. Neither task is allowed to query the client or publish a stale plan.
+        val alternative = if (trace != null) SearchTrace() else null
+        val search = { extend(state, terrain, null, horizon, settings, heading, alternative) }
+        val future = if (terrain is IceTerrain) CompletableFuture.supplyAsync(search) else null
+        val continued = extend(state, terrain, previous, horizon, settings, approach, trace, previousS)
+        val fresh = if (future == null) search() else future.join()
+        if (alternative != null) trace?.merge(alternative)
+        if (continued == null) return fresh
+        if (fresh == null) return continued
+        // A branch that really ends early cannot win just because the old guide chose it.
+        // Compare the same stretch on each arm, not the direction of a distant hairpin exit.
+        val span = min(continued.length, fresh.length)
+        fun forward(road: IcerRoute) = (road.point(span) - road.points.first()).dot(heading)
+        val gain = fresh.length - continued.length
+        val straighter = forward(fresh) - forward(continued)
+        val margin = max(2 * HULL_HALF, settings[IcerParameter.CURVATURE_SPAN])
+        val saving = if (terrain is IceTerrain && terrain.hasFasterIce)
+            continued.dragCost(span, settings) - fresh.dragCost(span, settings) else 0.0
+        return if (gain > margin || gain >= -margin && (straighter * bias > margin ||
+                straighter >= -margin && saving > HULL_HALF)) fresh else continued
+    }
+
+    // Even on a clear straight there may be a faster strip alongside. Only compare
+    // lanes reaching the same cross-section. Charge the extra arc and steering and
+    // measure the real mix under the hull, including an edge touching slower ground.
+    private fun fastLane(start: Point2, end: Point2, terrain: NavigationEnvironment, settings: IcerSettings): List<Point2> {
+        val direct = listOf(start, end)
+        if (terrain !is IceTerrain || !terrain.hasFasterIce || settings[IcerParameter.ICE_PREFERENCE] == 0.0) return direct
+        val distance = (end - start).length()
+        if (distance < 2 * HULL_HALF) return direct
+        val forward = (end - start).unit()
+        val side = forward.normal()
+        val n = ceil(distance * 2).toInt()
+        var best = direct
+        var lowest = Double.POSITIVE_INFINITY
+        for (i in 0..16) {
+            val offset = ((i + 1) / 2) * (if (i % 2 == 0) .5 else -.5)
+            val run = max(settings[IcerParameter.CURVATURE_SPAN] * 2, abs(offset) * 5)
+            if (i != 0 && run >= distance) break
+            val across = side * offset
+            val join = start + forward * run + across
+            val finish = end + across
+            var loss = hypot(run, offset) - run + if (i == 0) 0.0 else (1 + abs(offset)) * HULL_HALF
+            if (loss >= lowest) continue
+            if (i != 0 && (!through(start, join, terrain) || !through(join, finish, terrain))) continue
+            // A centre exactly on a cell boundary can still be in the original
+            // lane after the faster one ends. Check the leading side of the
+            // lane change as well, so a disappearing shoulder cannot win.
+            if (i != 0) {
+                val outer = finish + side * (offset.sign * HULL_HALF)
+                if (!terrain.iceBlock(floor(outer.x).toInt(), floor(outer.z).toInt())) continue
+            }
+            for (k in 1..n) {
+                val along = distance * k / n
+                val p = start + forward * along + across * min(1.0, along / run)
+                loss += settings.iceCost(terrain.friction(p)) * distance / n
+                if (loss >= lowest) break
+            }
+            if (loss < lowest) {
+                lowest = loss
+                best = if (i == 0) direct else listOf(start, join, finish)
+            }
+        }
+        return best
+    }
+
+    private fun through(start: Point2, end: Point2, terrain: NavigationEnvironment): Boolean {
+        val delta = end - start
+        val n = ceil(delta.length() * 2).toInt().coerceAtLeast(1)
+        for (i in 0..n) {
+            val p = start + delta * (i.toDouble() / n)
+            if (!terrain.iceBlock(floor(p.x).toInt(), floor(p.z).toInt())) return false
+        }
+        return terrain.passableChord(start, end)
+    }
+
+    private fun extend(
+        state: BoatState, terrain: NavigationEnvironment, previous: IcerRoute?, horizon: Double,
+        settings: IcerSettings, direction: Point2, trace: SearchTrace?, previousS: Double = 0.0,
+    ): IcerRoute? {
         val road = ArrayList<Point2>()
-        var guide = state.forward
+        var guide = direction
         var remaining = horizon
         if (previous != null) {
             // A drifting bow can already face the exit of the next turn. Keep the verified
@@ -46,7 +156,21 @@ class IcerPathGenerator {
             }
         }
         if (road.isEmpty()) road.add(state.position)
-        val extension = findIcePath(road.last(), guide, terrain, settings, remaining)
+        val seed = road.last()
+        var extension = findIcePath(seed, guide, terrain, settings, remaining, trace = trace, y = state.y)
+        val length = extension?.zipWithNext()?.sumOf { (a, b) -> (a - b).length() } ?: 0.0
+        if (length < remaining * .75 && (extension == null || !terrain.ice(extension.last()))) {
+            val edge = RimPath.find(seed, guide, terrain, remaining, settings, trace, state.y)
+            if (edge != null && (extension == null ||
+                    (edge.last() - extension.last()).dot(guide) > 2 * HULL_HALF &&
+                    (edge.last() - seed).length() > length)) extension = simplify(edge, terrain)
+            if (terrain is IceTerrain && terrain.hasWalls) {
+                val detour = EdgePassages.find(seed, guide, terrain, remaining, settings, trace, state.y)
+                if (detour != null && (extension == null ||
+                        (detour.last() - seed).length() > (extension.last() - seed).length() + 2 * HULL_HALF))
+                    extension = simplify(detour, terrain)
+            }
+        }
         if (extension != null) {
             for (i in 1 until extension.size) {
                 val step = extension[i] - road.last()
@@ -59,7 +183,32 @@ class IcerPathGenerator {
                 remaining -= distance
             }
         }
-        return checkedRoad(road, terrain, settings, terminal = false)
+        return checkedRoad(eraseLoops(road, terrain), terrain, settings, terminal = false)
+    }
+
+    // Only automatic routes may erase a loop. A user-supplied crossing has its own progress
+    // semantics. Require an actual short, validated connection, so a parallel return arm
+    // separated by a divider, or a genuine hairpin, is never cut across.
+    private fun eraseLoops(vertices: List<Point2>, terrain: NavigationEnvironment): List<Point2> {
+        val points = sampleChords(vertices)
+        if (points.size < 3) return points
+        val kept = ArrayList<Point2>(points.size)
+        for (p in points) {
+            var i = 0
+            while (i < kept.lastIndex) {
+                val q = kept[i]
+                if (abs(p.x - q.x) < HULL_HALF && abs(p.z - q.z) < HULL_HALF &&
+                    (p - q).lengthSquared() < HULL_HALF * HULL_HALF &&
+                    (i + 3 <= kept.lastIndex || (kept[i + 1] - q).dot(p - kept.last()) < 0.0) &&
+                    terrain.passableChord(q, p)) {
+                    kept.subList(i + 1, kept.size).clear()
+                    break
+                }
+                i++
+            }
+            if (kept.lastOrNull() != p) kept.add(p)
+        }
+        return kept
     }
 
     /** Repair blocked intervals without overwriting the user's source line or inventing a finish. */
@@ -107,7 +256,7 @@ class IcerPathGenerator {
         return IcerRoute(line, terrain, terminal, settings)
     }
 
-    private class Cell(val p: Point2, val full: Boolean, val along: Double) {
+    private class Cell(val p: Point2, val full: Boolean, val along: Double, val drag: Double = 0.0) {
         val neighbors = ArrayList<Cell>(8)
         var depth = -1
         var room = Int.MAX_VALUE
@@ -127,6 +276,8 @@ class IcerPathGenerator {
         settings: IcerSettings,
         reach: Double,
         goal: Point2? = null,
+        trace: SearchTrace? = null,
+        y: Double = 0.0,
     ): List<Point2>? {
         val budget = settings.int(IcerParameter.PATH_NODE_BUDGET)
         val side = direction.normal()
@@ -153,7 +304,11 @@ class IcerPathGenerator {
                     val p = start + direction * (reach * i / steps)
                     interior(p) && interior(p + side * HULL_HALF) && interior(p - side * HULL_HALF)
                 }
-            ) return listOf(start, end)
+            ) {
+                val line = fastLane(start, end, terrain, settings)
+                if (trace != null) for (p in sampleChords(line)) trace.explore(p, y)
+                return line
+            }
         }
         // Close only the lane just behind the boat. A global half-plane would sever
         // the returning arm of a hairpin. Repairs with a fixed goal may backtrack.
@@ -200,7 +355,10 @@ class IcerPathGenerator {
                 open = terrain.iceBlock(u - 1, v - 1) && terrain.iceBlock(u, v) ||
                     terrain.iceBlock(u - 1, v) && terrain.iceBlock(u, v - 1)
             }
-            val cell = if (open && terrain.clear(p, p)) Cell(p, terrain.insideLane(p), along) else blocked
+            val cell = if (open && terrain.avoidsBank(p, p) && terrain.clear(p, p))
+                Cell(p, terrain.insideLane(p), along, if (terrain is IceTerrain && terrain.hasFasterIce)
+                    settings.iceCost(terrain.friction(p)) else 0.0) else blocked
+            if (cell === blocked) trace?.reject(p, y)
             if (dense != null) dense[key.toInt()] = cell else sparse!![key] = cell
             return if (cell === blocked) null else cell
         }
@@ -224,6 +382,7 @@ class IcerPathGenerator {
         while (k < queue.size) {
             if (Thread.currentThread().isInterrupted) return null
             val p = queue[k++]
+            trace?.explore(p.p, y)
             val x = (p.p.x * 2).toInt()
             val z = (p.p.z * 2).toInt()
             if (goal != null && goalCell == null && (p.p - goal).lengthSquared() <= 0.125 &&
@@ -257,6 +416,7 @@ class IcerPathGenerator {
                 }
                 if (q == null || !terrain.passableChord(p.p, q.p)) continue
                 if (q.depth < 0) {
+                    if (queue.size >= budget && p.depth < extent) trace?.limited = true
                     if (queue.size >= budget || p.depth >= extent ||
                         goalCell != null && p.depth >= goalCell.depth + 4
                     ) continue
@@ -283,11 +443,14 @@ class IcerPathGenerator {
 
         val bankCost = settings[IcerParameter.BANK_COST]
         val partialCost = settings[IcerParameter.PARTIAL_COST]
+        val bias = settings[IcerParameter.FORWARD_PREFERENCE]
         val heap = PriorityQueue<Visit>()
         root.cost = 0.0
         heap.add(Visit(root, 0.0))
         var end = root
         var frontier = root
+        var straight = root
+        var forwardScore = 0.0
         var best = Double.NEGATIVE_INFINITY
         while (heap.isNotEmpty()) {
             val (p, cost) = heap.remove()
@@ -299,7 +462,19 @@ class IcerPathGenerator {
             if (goal == null) {
                 if (p.along > 0 && (p.depth > frontier.depth ||
                         p.depth == frontier.depth && p.along > frontier.along)) frontier = p
-                val score = p.depth + (p.along - p.cost) / (1 + p.depth) - if (p.full) 0.0 else partialCost
+                // Depth measures graph connectivity. A wider arm is cheaper, but cannot buy
+                // a gratuitous turn at a junction when the through arm is equally long.
+                val across = (p.p - start).dot(side)
+                val alignment = p.along - abs(across)
+                if (alignment > forwardScore) {
+                    straight = p
+                    forwardScore = alignment
+                }
+                // A trip across the width we already occupy is not forward exploration.
+                // Past a bank the path has actually reached a new arm, including hairpins.
+                val lateral = if (across in -left..right) max(0.0, abs(across) - p.along) else 0.0
+                val score = p.depth + (p.along - p.cost) / (1 + p.depth) +
+                    bias * p.along.coerceIn(0.0, p.depth * 0.5) - 2 * lateral - if (p.full) 0.0 else partialCost
                 if (score > best) {
                     end = p
                     best = score
@@ -307,7 +482,7 @@ class IcerPathGenerator {
             }
             for (q in p.neighbors) {
                 val ds = (q.p - p.p).length() * 2
-                val newCost = cost + ds * (1 + bankCost / q.room / q.room + if (q.full) 0.0 else partialCost)
+                val newCost = cost + ds * (1 + q.drag + bankCost / q.room / q.room + if (q.full) 0.0 else partialCost)
                 if (newCost < q.cost) {
                     q.cost = newCost
                     q.parent = p
@@ -317,7 +492,10 @@ class IcerPathGenerator {
         }
         // A short narrow lane can score below the stationary root at every node.
         if (goal == null && (end === root || end.along <= 0 && end.depth < frontier.depth)) end = frontier
-        if (end === root && goal == null) return null
+        if (goal == null && queue.size < budget && end.depth < extent && straight !== root &&
+            (end.p - start).dot(side) in -left..right && straight.along >= end.along - .5 &&
+            terrain.passableChord(start, straight.p)) end = straight
+        if (goal == null && (end === root || frontier === root && end.along <= 0.0)) return null
         val raw = ArrayList<Point2>()
         if (goal != null && goal != end.p) raw.add(goal)
         var p: Cell? = end
@@ -327,6 +505,8 @@ class IcerPathGenerator {
         }
         if (root.p != start) raw.add(start)
         raw.reverse()
+        // The rounded grid seed can be slightly behind a fractional measured position.
+        if (raw.size > 2 && root.p != start && terrain.passableChord(start, raw[2])) raw.removeAt(1)
         repeat(settings.int(IcerParameter.SMOOTH_PASSES)) {
             for (i in 1 until raw.lastIndex) {
                 val a = raw[i - 1]
