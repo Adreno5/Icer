@@ -4,8 +4,8 @@ from pathlib import Path
 import sys
 
 ROOT = Path(__file__).resolve().parent
-SOURCE = ROOT / "github/Minecraft Mod/Website/icer-guidance.js"
-PAGES = (ROOT / "index.html", ROOT / "github/Website/index.html", SOURCE.with_name("index.html"))
+SOURCE = ROOT / "github/Website/icer-guidance.js"
+PAGES = (ROOT / "index.html", SOURCE.with_name("index.html"), ROOT / "github/Minecraft Mod/Website/index.html")
 CORE = (b"<!-- BEGIN INLINE: icer-guidance.js -->", b"<!-- END INLINE: icer-guidance.js -->")
 MODEL = (b"// BEGIN SHARED: vanilla boat constants (edit the root page)", b"// END SHARED: vanilla boat constants")
 

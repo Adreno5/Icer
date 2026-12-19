@@ -1,0 +1,75 @@
+<style>
+  /* ICER_CSS */
+</style>
+<div id="ice3" hidden>
+  <div class="iBar">
+    <div class="iBrand"><svg viewBox="0 0 34 34" aria-hidden="true"><path fill="#baf6ff" d="M17 1 32 9 17 17 2 9Z"/><path fill="#57c8f5" d="M2 11 16 19V33L2 25Z"/><path fill="#3286c1" d="M18 19 32 11V25L18 33Z"/><path fill="#fff" d="m9 9 7-4 4 2-7 4Z"/></svg><b>Icer</b><span>冰船实验场</span></div>
+    <nav><button aria-pressed="true" id="i3home">3D 工作台</button><button id="i3flat">平面编辑器</button></nav>
+    <div class="iActions"><span id="i3resource">正在读取原版资源</span><button id="i3load" class="iQuiet" title="打开地图 JSON"><i data-icon="open"></i>导入</button><button id="i3save" class="iQuiet" title="导出只有地形、起点和终点的 JSON"><i data-icon="save"></i>导出</button></div>
+    <input type="file" id="i3file" accept=".json,application/json" hidden>
+  </div>
+  <div class="iStage">
+    <div class="iWorld">
+      <canvas id="i3scene" tabindex="0" aria-label="三维冰船跑酷地图"></canvas>
+      <div class="iCompass" id="i3tag"><span></span><strong id="i3mapname">多层跑酷</strong><small id="i3seedLabel"></small></div>
+      <div class="iCamera" id="i3cam">
+        <button data-cam="overview" aria-pressed="true" title="全景，快捷键 1"><i data-icon="cube"></i>全景</button>
+        <button data-cam="follow" title="跟船，快捷键 2">跟船</button>
+        <button data-cam="side" title="自动侧视，快捷键 3">侧视</button>
+        <button data-cam="top" title="俯视，快捷键 4">俯视</button>
+        <button id="i3fit" title="重新对准地图，快捷键 F" aria-label="重新对准地图"><i data-icon="fit"></i></button>
+      </div>
+      <div class="iMarker" id="i3start">起点</div><div class="iMarker finish" id="i3goal">终点</div>
+      <div class="iLegend" id="i3legend"></div>
+      <div id="i3movement"><span>右键旋转</span><span>左键平移</span><span>滚轮缩放</span></div>
+      <div class="iMeters" id="i3meters" hidden>
+        <div><b id="i3speed">0.00</b><small>格 / 秒</small></div>
+        <div><span>高度</span><strong id="i3alt">0.00</strong></div>
+        <div><span>垂直速度</span><strong id="i3vy">0.00</strong></div>
+        <div><span>跟线强度</span><strong id="i3focus">100%</strong></div>
+        <div id="i3keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></div>
+      </div>
+      <div class="iNotice" id="i3notice" hidden role="status"></div>
+      <div id="i3boot"><b>正在打开冰船实验场</b><span>读取 Minecraft 26.3 原版模型与纹理</span></div>
+    </div>
+    <div class="iTimeline">
+      <div class="iRow">
+        <nav id="i3tabs"><button data-step="build">01　生成</button><button data-step="plan">02　寻路</button><button data-step="drive">03　驾驶</button></nav>
+        <div id="i3time">0 / 0</div>
+      </div>
+      <div class="iScrub">
+        <button id="i3play" title="播放或暂停，空格" aria-label="播放或暂停"><i data-icon="play"></i></button>
+        <button id="i3prev" title="上一步，左方向键" aria-label="上一步"><i data-icon="prev"></i></button>
+        <button id="i3next" title="下一步，右方向键" aria-label="下一步"><i data-icon="next"></i></button>
+        <div class="iTrack"><canvas id="i3chart" height="32"></canvas><input type="range" id="i3range" aria-label="查看计算和驾驶记录" min="0" max="1" value="0"></div>
+        <button id="i3end" title="跳到最后" aria-label="跳到最后"><i data-icon="end"></i></button>
+        <select id="i3rate" title="当前阶段的回放速度" aria-label="回放速度"><option value=".1">0.1×</option><option value=".25">0.25×</option><option value=".5">0.5×</option><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option><option selected value="10">10×</option></select>
+      </div>
+    </div>
+  </div>
+  <aside class="iInspector">
+    <section class="iConfig">
+      <div class="iRow"><h2>地形生成</h2><button id="i3more" class="iQuiet" title="水与气泡柱、断路对照和批量测试"><i data-icon="lab"></i>实验</button></div>
+      <div id="i3kinds"><button data-kind="drops" aria-pressed="true"><canvas width="260" height="112"></canvas>多层跑酷</button><button data-kind="islands" aria-pressed="false"><canvas width="260" height="112"></canvas>方形冰岛</button></div>
+      <div id="i3extra" hidden>
+        <div class="iRow"><label for="i3case">对照地图</label><select id="i3case"><option value="blue">蓝冰换道</option><option value="web">交错蜘蛛网</option><option value="narrow">单格绕障</option><option value="river">落水与流水</option><option value="up">上升气泡柱</option><option value="down">岩浆下拉柱</option><option value="gap">断开的冰岛</option><option value="rise">禁止跳高</option><option value="mixed">混合跑酷</option></select><button id="i3demo">载入</button></div>
+        <div class="iRow"><button id="i3batch">随机盲测 10 张</button><button id="i3report" disabled>导出成绩</button></div>
+        <p id="i3batchInfo">每张地图单独复跑，记录未完成的种子。</p>
+      </div>
+      <div class="iFields"><label>种子<div class="iSeed"><input id="i3seed" type="number" min="0" max="4294967295" step="1" value="1"><button id="i3dice" aria-label="随机种子并生成" title="随机种子并生成"><i data-icon="dice"></i></button></div></label>
+        <label>段数<input id="i3legs" type="number" min="1" max="12" value="5"></label>
+        <label>每段穷举<select id="i3depth"><option value="2">81 组</option><option value="3">729 组</option></select></label>
+      </div>
+      <button id="i3generate" class="iWide"><i data-icon="shuffle"></i>随机生成地图</button>
+      <div class="iSub"><button id="i3repeat" class="iLink">按当前种子生成</button><label><input type="checkbox" id="i3auto">生成后自动开船</label></div>
+      <button id="i3run" class="iWide iPrimary"><i data-icon="play"></i>让 Icer 开船</button>
+    </section>
+    <section class="iLive">
+      <div class="iRow"><h2 id="i3title">生成记录</h2><span id="i3badge">准备中</span></div>
+      <div id="i3stats"></div>
+      <div class="iDetail"><div id="i3what"></div><div id="i3why"></div><div id="i3list"></div></div>
+      <div class="iRow"><h3>过程记录</h3><button id="i3replay" class="iLink"><i data-icon="back"></i>从头回看</button></div>
+      <div id="i3log" aria-label="点击记录定位时间轴"></div>
+    </section>
+  </aside>
+</div>

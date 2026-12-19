@@ -1,5 +1,10 @@
-# Only the byte-pinned working pages use Windows line endings. Source and harness code are portable.
-/index.html text eol=crlf
-/github/Website/index.html text eol=crlf
+# Match the published HTML byte for byte, including on Windows checkouts.
+/index.html text eol=lf
+/github/Website/index.html text eol=lf
 /harness/**/*.json text eol=lf
 /harness/*.mjs text eol=lf
+/Icer3D.cmd text eol=crlf
+/github/Website/Icer3D.cmd text eol=crlf
+/Icer3D/vendor/three.js text eol=lf -whitespace
+/github/Website/Icer3D/vendor/three.js text eol=lf -whitespace
+/github/Agents/skills/icer/SKILL.md text eol=lf
