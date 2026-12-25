@@ -1,0 +1,119 @@
+body.ice3-open > :not(#ice3):not(script):not(style) { display:none!important }
+#ice3[hidden], #ice3 [hidden] {display:none!important}
+#ice3 {
+ --canvas:#111923; --surface:#192531; --divider:#293744; --text:#edf5fc;
+ --sub:#98aebe; --blue:#83dcff; --mint:#73ebc1; --font:"Cascadia Mono",Consolas,monospace;
+ display:grid; position:fixed; inset:0; z-index:1000; background:var(--canvas); color:var(--text);
+ grid-template:56px minmax(0,1fr) / minmax(0,1fr) clamp(314px,24.5vw,376px);
+ font:13px/1.5 "Segoe UI","Microsoft YaHei UI",sans-serif; user-select:none;
+}
+#ice3 :is(button,input,select) {height:34px; background:#1b2835; border:1px solid #334454; color:var(--text);
+ font:inherit; border-radius:7px; margin:0; padding:0 10px; min-width:0}
+#ice3 button {display:inline-flex;gap:6px;align-items:center;justify-content:center;transition:background .15s,border-color .15s,color .15s}
+#ice3 button:disabled {color:#607485;cursor:default;opacity:.66}
+#ice3 button:hover:not(:disabled) {background:#293e51;border-color:#526979}
+#ice3 button:active:not(:disabled){transform:translateY(1px)}
+#ice3 :is(button,select,input):focus-visible {outline:2px solid var(--blue);outline-offset:1px}
+#ice3 i {display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;flex:none}
+#ice3 :is(h2,h3,p){margin:0}
+#ice3 h2{font-size:15px;font-weight:600;letter-spacing:.04em}
+#ice3 h3{font-size:12px;color:var(--sub);font-weight:500}
+#ice3 .iBar, #ice3 .iRow, #ice3 .iBrand, #ice3 .iActions, #ice3 nav, #ice3 .iScrub, #ice3 .iCamera, #ice3 .iSub {display:flex;align-items:center;gap:8px}
+#ice3 :is(.iRow,.iSub,.iBar){justify-content:space-between}
+#ice3 .iBar {grid-column:1/-1; padding:0 20px; border-bottom:1px solid var(--divider);background:#111b25}
+#ice3 .iBrand{gap:10px}
+#ice3 .iBrand svg {width:28px;height:28px}
+#ice3 .iBrand b {font-size:22px;letter-spacing:-.6px}
+#ice3 .iBrand span{border-left:1px solid #34404d;padding-left:13px;margin-left:3px;color:#c2d3e3;font-size:14px}
+#ice3 nav {gap:3px}
+#ice3 :is(nav,.iCamera) button, #ice3 button.iQuiet, #ice3 button.iLink {border:0;color:var(--sub);background:none}
+#ice3 .iBar nav {height:100%}
+#ice3 .iBar nav button {height:100%;border-radius:0;position:relative;padding:0 16px}
+#ice3 .iBar nav button[aria-pressed=true] {color:var(--blue)}
+#ice3 .iBar nav button[aria-pressed=true]:after{content:"";position:absolute;bottom:0;height:2px;background:var(--blue);inset-inline:12px}
+#ice3 .iActions {gap:1px}
+#i3resource {font-size:12px;margin-right:11px;color:var(--sub)}
+#i3resource:before,#ice3 .iCompass span{content:"";display:inline-block;vertical-align:2px;background:var(--mint);width:6px;height:6px;border-radius:100%;margin-right:8px}
+#ice3 .iStage{display:grid;grid-template-rows:minmax(0,1fr) 105px;min-height:0}
+#ice3 .iWorld{position:relative;overflow:hidden;background:radial-gradient(ellipse at 48% 42%,#2b4151 0,#172938 64%,#11202d 100%)}
+#i3scene {position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab;outline:none}
+#i3scene:active{cursor:grabbing}
+#ice3 .iCamera, #ice3 .iCompass {position:absolute;top:18px;background:#101c27d9;border:1px solid #43566580;border-radius:9px;padding:4px;backdrop-filter:blur(10px)}
+#ice3 .iCompass {left:18px;padding:9px 14px;pointer-events:none}
+#ice3 .iCompass small {color:var(--sub);margin-left:9px;font:12px var(--font)}
+#ice3 .iCamera {right:18px;gap:1px}
+#ice3 .iCamera button {height:29px;font-size:12px}
+#ice3 :is(.iCamera,#i3tabs) button[aria-pressed=true] {color:var(--blue);background:#253d50}
+#ice3 .iMarker{position:absolute;border-radius:5px;padding:4px 9px;background:#a4ebff;color:#0c2433;
+ font-size:12px;font-weight:650;transform:translate(-50%,-100%);box-shadow:0 3px 12px #00111f55;pointer-events:none}
+#ice3 .iMarker.finish {background:#80f2bc}
+#ice3 .iMarker:after{content:"";position:absolute;top:100%;left:50%;width:1px;height:16px;background:inherit}
+#i3legend,#i3movement {position:absolute;bottom:17px;left:20px;display:flex;align-items:center;gap:14px;color:#b1c6d6;font-size:12px;pointer-events:none}
+#i3movement {left:auto;right:20px;color:#a6bacb}
+#i3legend b{display:inline-block;width:8px;height:8px;margin-right:6px;border-radius:2px}
+#ice3 .iTimeline{padding:12px 20px 15px;border-top:1px solid var(--divider);background:#111b25}
+#ice3 #i3tabs button {height:28px;font-size:12px}
+#i3time {font:13px var(--font);color:#b8ccda}
+#ice3 .iScrub{gap:7px;margin-top:11px}
+#ice3 .iScrub button {width:32px;height:32px;padding:0}
+#ice3 #i3play {background:var(--blue);border:0;color:#102332}
+#ice3 #i3rate {height:32px;font:13px var(--font);padding:0 5px}
+#ice3 .iTrack {flex:1;height:34px;position:relative;margin:0 13px}
+#ice3 #i3chart{width:100%;height:30px}
+#ice3 input[type=range] {position:absolute;inset:0;width:100%;padding:0;appearance:none;background:none;border:0;cursor:pointer}
+#i3range::-webkit-slider-thumb{appearance:none;width:4px;height:32px;background:#fff;border-radius:2px;box-shadow:0 0 6px #000}
+#ice3 .iInspector {display:block;position:static;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#435465 transparent;background:#131e29;border-left:1px solid var(--divider);padding:0}
+#ice3 section{padding:18px 20px}
+#ice3 .iConfig{border-bottom:1px solid var(--divider)}
+#ice3 .iConfig .iQuiet{height:24px;padding-right:3px;color:var(--blue);font-size:12px}
+#i3kinds {display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0}
+#ice3 #i3kinds button {height:auto;overflow:hidden;display:flex;flex-direction:column;gap:3px;padding:0 0 8px; background:linear-gradient(140deg,#213644,#1b2a39);border-color:#344857}
+#ice3 #i3kinds button[aria-pressed=true]{border-color:var(--blue);color:var(--blue);background:linear-gradient(140deg,#223e50,#193546);box-shadow:0 0 0 1px #6ed9fb55 inset}
+#ice3 #i3kinds canvas {width:100%;max-height:72px;aspect-ratio:2.32;pointer-events:none}
+#ice3 .iFields {display:grid;grid-template-columns:minmax(0,1.6fr) minmax(55px,.64fr) minmax(76px,1fr);gap:8px;margin-bottom:14px}
+#ice3 label {font-size:12px;color:var(--sub);display:block}
+#ice3 .iFields :is(input,select) {width:100%;font:13px var(--font);margin-top:6px;padding:0 7px}
+#ice3 .iFields select {font:12px "Microsoft YaHei UI",sans-serif}
+#ice3 .iSeed {display:flex;position:relative}
+#ice3 #i3seed{padding-right:30px;appearance:textfield}
+#i3seed::-webkit-inner-spin-button{appearance:none}
+#ice3 #i3dice{position:absolute;bottom:0;right:0;width:30px;padding:0;border:0;background:none;color:var(--blue)}
+#ice3 .iWide{width:100%;height:39px;font-weight:600;font-size:14px;gap:9px}
+#ice3 .iPrimary{background:var(--blue);border-color:transparent;color:#092637}
+#ice3 .iPrimary:hover:not(:disabled){background:#a4e8ff;border-color:transparent}
+#ice3 .iSub{margin:8px 0 12px}
+#ice3 .iLink{font-size:12px;padding:0;height:22px;color:var(--blue)}
+#ice3 .iLink:hover:not(:disabled){background:none;text-decoration:underline}
+#ice3 .iSub label{display:flex;align-items:center;gap:4px;cursor:pointer}
+#ice3 input[type=checkbox]{height:14px;width:14px;accent-color:var(--blue)}
+#i3extra {display:grid;gap:8px;padding-bottom:12px}
+#i3extra p {font-size:12px;color:var(--sub)}
+#i3badge {color:var(--mint);background:#1a3835;border-radius:5px;padding:3px 8px;font-size:12px}
+#i3badge.bad {color:#ffac99;background:#472828}
+#i3stats {display:grid;grid-template-columns:repeat(3,1fr);margin:16px 0;gap:6px}
+#i3stats span {display:flex;flex-direction:column;font-size:12px;gap:3px;color:var(--sub)}
+#i3stats b {font:600 19px var(--font);color:var(--text)}
+#ice3 .iDetail {padding:11px 12px;background:#1a2a37;border-left:2px solid var(--blue);border-radius:0 6px 6px 0;margin-bottom:15px}
+#i3what {font-weight:600;color:#ddf4ff}
+#i3why,#i3list {font-size:12px;color:#aec4d5;line-height:1.7;margin-top:5px;overflow-wrap:anywhere}
+#i3list {max-height:110px;overflow-y:auto;scrollbar-width:thin}
+#i3list:empty {display:none}
+#i3list span {display:flex;justify-content:space-between}
+#i3list b {font:12px var(--font);line-height:1.7}
+#i3log{margin-top:6px}
+#ice3 #i3log button {display:flex;width:100%;background:transparent;border:0;border-radius:4px;gap:9px;font-size:12px;justify-content:flex-start;color:#bdd1de;padding:0 5px;height:28px}
+#ice3 #i3log button:hover,#ice3 #i3log button[aria-pressed=true] {background:#22394b;color:var(--blue)}
+#i3log small {font:11px var(--font);color:#819aaf;min-width:34px}
+#i3log span{margin-left:auto;color:#91acbf;font:11px var(--font)}
+#ice3 .iMeters {position:absolute;left:16px;bottom:48px;background:#111d29ed;border:1px solid #425466aa;display:flex;align-items:center;border-radius:10px;gap:18px;padding:11px 17px;pointer-events:none}
+#i3meters div:not(#i3keys){display:flex;gap:2px;flex-direction:column}
+#i3meters :is(small,span){font-size:11px;color:var(--sub)}
+#i3meters b {color:var(--blue);font:bold 21px var(--font)}
+#i3meters strong {font:15px var(--font)}
+#i3keys kbd{font:bold 13px var(--font);display:inline-block;text-align:center;width:24px;padding:4px;color:#9bb2c8;border-radius:4px;background:#314051;margin-left:3px}
+#i3keys kbd.on{color:#0b2532;background:var(--blue)}
+#i3boot {position:absolute;inset:0;display:grid;gap:12px;place-content:center;text-align:center;color:var(--sub)}
+#i3boot b {font-size:20px;color:var(--text)}
+#i3notice{position:absolute;left:50%;bottom:110px;transform:translateX(-50%);padding:9px 18px;background:#101d2cee;color:#def4ff;box-shadow:0 6px 20px #03122466;border:1px solid #506477;border-radius:8px;pointer-events:none}
+@media(max-width:1170px){#i3movement{display:none}#ice3 .iCamera button{padding:0 7px}#ice3 #i3resource{font-size:11px}#ice3 section{padding:15px}}
+@media(max-height:800px){#ice3 section{padding-block:12px}#ice3 #i3kinds canvas{max-height:53px}#ice3 .iStage{grid-template-rows:minmax(0,1fr) 94px}#ice3 .iTimeline{padding:9px 16px}#i3stats{margin:10px 0}}

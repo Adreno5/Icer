@@ -1,0 +1,10 @@
+{
+    "schemaVersion": 1,
+    "id": "turneler_test",
+    "name": "Turneler singleplayer test",
+    "version": "1.0.0",
+    "environment": "client",
+    "entrypoints": {
+        "fabric-client-gametest": ["adreno.turneler.test.BoatRide"]
+    }
+}
