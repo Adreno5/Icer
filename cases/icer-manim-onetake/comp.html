@@ -1,0 +1,240 @@
+<!doctype html>
+<!-- onetake motion.js: Patrick, PolyForm Noncommercial 1.0.0. Mathematical artwork is vector SVG. -->
+<html lang="zh-CN"><head><meta charset="utf-8"><title>Icer · 让推力接住漂移</title>
+<style>
+html,body{margin:0;width:1920px;height:1080px;overflow:hidden;background:#111418}
+canvas{position:absolute;inset:0;width:1920px;height:1080px}
+#transport{display:none;position:absolute;left:50%;bottom:16px;transform:translateX(-50%);gap:14px;align-items:center;padding:12px 18px;background:#111418ed;border:1px solid #38424d;color:#f4f5f7;font:14px system-ui}
+#transport button{border:0;background:#69d4e3;padding:8px 16px;cursor:pointer}#transport input{width:540px}
+</style></head><body><canvas id="film" width="1920" height="1080"></canvas>
+<div id="transport"><button id="toggle">暂停</button><input id="scrub" type="range" min="0" max="30" step=".01"><span id="clock"></span></div>
+<script src="motion.js"></script><script src="look.js"></script><script src="data.js"></script>
+<script>
+const W=1920,H=1080,DUR=30,D=ICER_DATA,F=D.frames,S=F[83].solver;
+const c=document.getElementById('film').getContext('2d');
+const C={...LOOK.color,green:'#83e5ae',purple:'#bda0f7',red:'#ee9191'};
+const {lerp,clamp,tween}=OM;
+const ease=(t,a,b,curve=OM.ease.cubicInOut)=>tween(t,a,b,curve);
+const env=(t,a,b,d,e)=>ease(t,a,b)*(1-ease(t,d,e));
+const wrap=a=>((a+540)%360+360)%360-180;
+const FONT=(sz,weight=450)=>LOOK.font('text',sz,weight);
+const MONO=(sz,weight=450)=>LOOK.font('mono',sz,weight);
+const Eq={};for(const key of ['velocity','side','duty','omega','projection']){const im=new Image();im.src='assets/'+key+'.svg';Eq[key]=im;}
+const world=(x,z)=>[960+(x-43)*12,540-(z-14)*12];
+const timeTick=t=>t<.75?0:t<3.45?lerp(0,83,ease(t,.75,3.45,OM.ease.sineInOut)):t<19.25?83:t<25.1?lerp(83,346,ease(t,19.25,25.1,OM.ease.linear)):346;
+function frame(t){const u=timeTick(t),i=Math.floor(u),a=F[i],b=F[Math.min(i+1,F.length-1)],state={...a.state};
+  for(const k of ['x','z','vx','vz','yaw','omega'])state[k]=lerp(a.state[k],b.state[k],u-i);
+  return {...a,state,idx:i,uf:u};}
+// Screen-keyed anchor keeps the same boat visible through the entire one-take.
+function camAt(t){
+  const f=frame(t),p=world(f.state.x,f.state.z),v=OM.camera(t,[
+    {t:0,x:690,y:595,zoom:7.2,rot:0},{t:.75,x:690,y:595,zoom:7.2,rot:0},
+    {t:1.5,x:690,y:615,zoom:5.7,rot:0,curve:OM.ease.sineInOut},
+    {t:3.45,x:690,y:630,zoom:5.7,rot:0},{t:4.35,x:690,y:630,zoom:5.7,rot:0},
+    {t:5.8,x:630,y:660,zoom:3.65,rot:0,curve:OM.ease.quintInOut},
+    {t:8.65,x:630,y:660,zoom:3.65,rot:0},
+    {t:9.3,x:585,y:685,zoom:3.25,rot:0,curve:OM.ease.expoInOut},
+    {t:17.5,x:585,y:685,zoom:3.25,rot:0},
+    {t:18.55,x:640,y:625,zoom:3.25,rot:0,curve:OM.ease.quintInOut},
+    {t:19.25,x:640,y:625,zoom:3.25,rot:0},
+    {t:20.0,x:670,y:600,zoom:2.7,rot:0,curve:OM.ease.sineInOut},
+    {t:25.1,x:670,y:600,zoom:2.7,rot:0},
+    {t:26.9,x:1450,y:856,zoom:.7,rot:0,curve:OM.ease.quintInOut},
+    {t:30,x:1450,y:856,zoom:.7,rot:0}],{W,H});
+  return {x:p[0]+(960-v.x)/v.zoom,y:p[1]+(540-v.y)/v.zoom,zoom:v.zoom,rot:0};
+}
+const point=(cam,x,z)=>OM.project(OM.view(cam),...world(x,z));
+function line(a,b,col=C.ink,w=2,op=1,dash=false){if(op<=.001)return;c.save();c.globalAlpha=clamp(op);c.strokeStyle=col;c.lineWidth=w;c.lineCap='round';if(dash)c.setLineDash([6,9]);c.beginPath();c.moveTo(...a);c.lineTo(...b);c.stroke();c.restore();}
+function poly(ps,col=C.ink,w=2,op=1,closed=false,fill=false){if(ps.length<2||op<=.001)return;c.save();c.globalAlpha=clamp(op);c.strokeStyle=col;c.fillStyle=col;c.lineWidth=w;c.lineJoin='round';c.lineCap='round';c.beginPath();ps.forEach((p,i)=>i?c.lineTo(...p):c.moveTo(...p));if(closed)c.closePath();fill?c.fill():c.stroke();c.restore();}
+function circle(p,r,col=C.ink,w=2,op=1,fill=false,a=0,b=Math.PI*2){if(op<=.001)return;c.save();c.globalAlpha=clamp(op);c.strokeStyle=col;c.fillStyle=col;c.lineWidth=w;c.beginPath();c.arc(...p,r,a,b);fill?c.fill():c.stroke();c.restore();}
+function txt(s,x,y,sz=28,col=C.ink,weight=450,op=1,align='left',mono=false){if(op<=.001)return;c.save();c.globalAlpha=clamp(op);c.font=mono?MONO(sz,weight):FONT(sz,weight);c.textAlign=align;c.textBaseline='alphabetic';c.fillStyle=col;c.fillText(s,x,y);c.restore();}
+function write(s,x,y,sz,col,t,a,b,weight=450,op=1){const k=ease(t,a,b,OM.ease.sineInOut);if(!k||op<=.001)return;c.save();c.beginPath();c.rect(x-4,y-sz*1.2,Math.max(0,sz*s.length*1.05*k+10),sz*1.5);c.clip();txt(s,x,y,sz,col,weight,op);c.restore();}
+function arrow(a,b,col,w=3,op=1,progress=1){const q=[lerp(a[0],b[0],progress),lerp(a[1],b[1],progress)],ang=Math.atan2(q[1]-a[1],q[0]-a[0]);line(a,q,col,w,op);if(progress<.05)return;const l=12+w;poly([q,[q[0]-l*Math.cos(ang-.36),q[1]-l*Math.sin(ang-.36)],[q[0]-l*Math.cos(ang+.36),q[1]-l*Math.sin(ang+.36)]],col,1,op,true,true);}
+function eq(name,x,y,width,t,a,b,op=1){const im=Eq[name],h=width*im.naturalHeight/im.naturalWidth;c.save();c.globalAlpha=clamp(op);c.beginPath();c.rect(x-2,y-2,width*ease(t,a,b,OM.ease.sineInOut)+4,h+4);c.clip();c.drawImage(im,x,y,width,h);c.restore();return h;}
+function sampledPath(ps,u,col,w,op=1){const n=Math.floor(clamp(u)*Math.max(0,ps.length-1)),out=ps.slice(0,n+1);if(n+1<ps.length)out.push([lerp(ps[n][0],ps[n+1][0],u*(ps.length-1)-n),lerp(ps[n][1],ps[n+1][1],u*(ps.length-1)-n)]);poly(out,col,w,op);}
+function hull(p,yaw,size=30,col=C.accent,op=1,progress=1){const ang=-yaw*Math.PI/180;c.save();c.translate(...p);c.rotate(ang);
+  const ps=[[0,-1.15],[.72,-.45],[.64,.95],[-.64,.95],[-.72,-.45],[0,-1.15]].map(([x,y])=>[x*size,y*size]);
+  poly(ps,col,1,.055*op,true,true);sampledPath(ps,progress,col,3,op);
+  line([-.46*size,.12*size],[.46*size,.12*size],col,2,op*progress);line([-.42*size,.59*size],[.42*size,.59*size],col,2,op*progress);circle([0,0],3,col,1,op,true);c.restore();}
+function trackBox(x,y,w,h,op=1){return {x,y,w,h,op};}
+const phases=[{a:0,b:2.65,s:'船头 ≠ 速度',short:'侧滑',x:140,col:C.accent},
+  {a:4.55,b:8.8,s:'先看冰面，再选预瞄',short:'预瞄',x:280,col:C.accent2},
+  {a:8.9,b:15.65,s:'转向时，也在积累推力',short:'推力',x:420,col:C.green},
+  {a:15.7,b:19.3,s:'提前反打，收住角速度',short:'反打',x:560,col:C.purple}];
+function captions(t){
+  const final=ease(t,25.5,26.75);
+  txt('ICER',136,92,28,C.accent,550,1-final);
+  txt('MINECRAFT 26.2 / 冰船自动驾驶',W-136,92,23,C.mute,450,1-final,'right');
+  for(let i=0;i<phases.length;i++){
+    const P=phases[i];if(t<P.a)continue;const k=ease(t,P.b,P.b+.65,OM.ease.quintInOut);
+    // The caption physically becomes its small chapter label rather than being replaced.
+    const x=lerp(136,P.x,k),y=lerp(215,140,k),size=lerp(51,22,k),op=1-final;
+    if(k<.999)write(P.s,x,y,size,P.col,t,P.a,P.a+.42,550,(1-k)*op);
+    if(k>.01)txt(P.short,P.x,140,22,P.col,450,k*op);
+    if(i>0)line([P.x-70,131],[P.x-20,131],C.line,1.5,ease(t,P.a,P.a+.65)*op);
+  }
+  if(t>=19.55&&t<25.85){const o=env(t,19.55,20.0,25.1,25.85);txt('直道加速。入弯前调节推力。',136,215,46,C.ink,550,o);}
+}
+function terrain(cam,t){
+  const reveal=ease(t,1.0,2.3),full=ease(t,25.1,26.9),a=reveal*(.22+.35*full);
+  if(a<.001)return;
+  const unit=12*cam.zoom;
+  c.save();c.globalAlpha=a;
+  for(const tile of D.tiles){const p=point(cam,tile.x,tile.z+1);if(p[0]+unit<70||p[0]>1850||p[1]+unit<240||p[1]>975)continue;
+    c.fillStyle=tile.type==='blue'?'#21414d':'#283a42';c.fillRect(p[0]+.4,p[1]+.4,Math.max(0,unit-.8),Math.max(0,unit-.8));
+  }c.restore();
+}
+function ground(cam,t){c.fillStyle=C.ground;c.fillRect(0,0,W,H);
+  // Quiet mathematical lattice is fixed in the same world, so the follow camera reads.
+  const M=OM.view(cam,{depth:1.35});
+  for(let x=-5000;x<=6000;x+=120){const a=OM.project(M,x,-3500),b=OM.project(M,x,3500);line(a,b,C.line,.8,.16);}
+  for(let y=-3500;y<=3500;y+=120){const a=OM.project(M,-5000,y),b=OM.project(M,6000,y);line(a,b,C.line,.8,.16);}
+  terrain(cam,t);
+  c.fillStyle=C.ground;c.fillRect(0,0,W,242);c.fillRect(0,982,W,98);
+}
+function route(cam,t,f){const a=ease(t,.6,2.2),final=ease(t,25.1,26.9);if(a<.001)return;
+  const ps=D.route.map(p=>point(cam,p.x,p.z));
+  sampledPath(ps,ease(t,.6,3.05),C.accent,2.2,a*(.34+.12*final));
+  const history=F.slice(0,f.idx+1).map(f=>point(cam,f.state.x,f.state.z));if(f.idx+1<F.length)history.push(point(cam,f.state.x,f.state.z));
+  poly(history,C.ink,2.7,a*(.6+.2*final));
+  circle(point(cam,D.route[0].x,D.route[0].z),7,C.mute,2,a);
+  const end=point(cam,D.route.at(-1).x,D.route.at(-1).z);circle(end,10,C.accent,2,a);
+  if(t>25.1)circle(end,19,C.accent,1.5,ease(t,25.1,25.4));
+}
+function geometry(cam,t,f,T){const p=point(cam,f.state.x,f.state.z),q=point(cam,f.route.projection.x,f.route.projection.z),target=point(cam,f.route.p.x,f.route.p.z);
+  const alpha=ease(t,4.5,5.0)*(1-.72*ease(t,8.8,9.45))*(1-ease(t,25.1,25.6));
+  line(p,q,C.mute,1.5,alpha*ease(t,4.5,5.1),true);circle(q,6,C.ink,2,alpha);
+  txt('Q',q[0]-22,q[1]+29,27,C.ink,450,alpha);
+  line(p,target,C.accent2,2.2,alpha*ease(t,5.05,5.8),true);circle(target,8,C.accent2,2,alpha);
+  txt('P',target[0]+16,target[1]-12,29,C.accent2,500,alpha);
+  const n=clamp(ease(t,5.5,6.7)*17,0,17);
+  for(let i=0;i<n;i++){const z=f.chord[i],a=point(cam,z.x,z.z),u=1.375*12*cam.zoom;
+    c.save();c.globalAlpha=alpha*.45;c.strokeStyle=z.safe?C.green:C.red;c.lineWidth=1.4;c.strokeRect(a[0]-u/2,a[1]-u/2,u,u);c.restore();}
+  if(t>=5.4){const op=env(t,5.4,5.65,8.6,9.3);eq('projection',1065,300,650,t,5.4,6.35,op);
+    write('整船足迹采样',1080,405,32,C.accent2,t,5.9,6.55,450,op);
+    txt('沿弦线检查冰面，退回安全预瞄点',1080,452,26,C.mute,450,op);
+    line(target,[1000,379],C.accent2,1.2,op*.6);
+  }
+  T.projection=trackBox(q[0]-10,q[1]-10,20,20,alpha);T.preview=trackBox(target[0]-12,target[1]-12,24,24,alpha);
+}
+function vectors(cam,t,f,T){const p=point(cam,f.state.x,f.state.z),yaw=f.state.yaw*Math.PI/180,vlen=Math.hypot(f.state.vx,f.state.vz);
+  const appear=ease(t,.8,1.55),closing=1-ease(t,25.0,25.7),r=lerp(235,135,ease(t,4.4,5.8));
+  const bh=[p[0]-Math.sin(yaw)*r,p[1]-Math.cos(yaw)*r];
+  const vp=vlen>1e-8?[p[0]+f.state.vx/vlen*r,p[1]-f.state.vz/vlen*r]:p;
+  arrow(p,bh,C.accent,3,appear*closing);
+  arrow(p,vp,C.accent2,4,appear*closing);
+  if(t<4.8){txt('船头 H',bh[0]+12,bh[1]-12,27,C.accent,450,appear);txt('世界速度 v',vp[0]+14,vp[1]-5,27,C.accent2,450,appear);
+    const a=Math.atan2(bh[1]-p[1],bh[0]-p[0]),b=Math.atan2(vp[1]-p[1],vp[0]-p[0]),delta=wrap((b-a)*180/Math.PI)*Math.PI/180;
+    const show=ease(t,2.95,3.4),ps=Array.from({length:41},(_,i)=>[p[0]+76*Math.cos(a+delta*i/40*show),p[1]+76*Math.sin(a+delta*i/40*show)]);
+    poly(ps,C.ink,2,show);txt('β',p[0]+85*Math.cos(a+delta*.5),p[1]+85*Math.sin(a+delta*.5),35,C.ink,450,show);
+    txt('速度留在世界坐标里。',1110,365,36,C.ink,450,ease(t,2.8,3.3));
+    txt('冰面没有横向抓地力。',1110,418,28,C.mute,450,ease(t,2.95,3.45));
+  }
+  T.heading=trackBox(bh[0]-10,bh[1]-10,20,20,appear*closing);T.velocity=trackBox(vp[0]-10,vp[1]-10,20,20,appear*closing);
+}
+function solver(cam,t,f,T){const a=env(t,8.85,9.3,17.5,18.75);if(a<.001)return;
+  const p=point(cam,f.state.x,f.state.z),grow=ease(t,9.1,10.4),select=ease(t,10.4,11.25),r=195;
+  const fanN=Math.ceil(S.evaluations.length*grow);
+  for(let i=0;i<fanN;i++){const e=S.evaluations[i],ang=e.yaw*Math.PI/180,tip=[p[0]-Math.sin(ang)*r,p[1]-Math.cos(ang)*r];
+    line(p,tip,C.purple,1.3,a*(.24+.1*i/S.evaluations.length)*(1-.88*select));}
+  const ang=S.bestW.yaw*Math.PI/180,best=[p[0]-Math.sin(ang)*r,p[1]-Math.cos(ang)*r];
+  arrow(p,best,C.green,4,a*ease(t,10.25,10.9));circle(best,7,C.green,2,a*select);
+  txt('推力方向',best[0]+16,best[1]+5,25,C.green,450,a*select);
+  if(t<12.1){const e=1-ease(t,11.6,12.1);eq('velocity',1050,292,690,t,9.15,10.05,a*e);
+    eq('side',1050,410,640,t,9.8,10.75,a*e);
+    txt('路线曲率 + 位置偏差 + 侧滑反馈',1065,580,27,C.mute,450,a*e);
+    txt('35 个方向候选，选出这一 tick 的船头',1065,636,26,C.purple,450,a*e*select);
+    line(best,[1015,476],C.green,1.25,a*.55*select);
+  }
+  // Heading samples radiate from this very same hull, then feed a cumulative graph.
+  const pred=env(t,11.65,12.25,15.45,16.1),samples=S.turnThrust.samples,n=Math.min(samples.length,Math.floor(ease(t,12,13.6)*samples.length));
+  const B={x:1060,y:707,w:665,h:205},max=S.turnThrust.availableSide*1.15;
+  if(pred>0){
+    line(best,[B.x,B.y],C.green,1.2,pred*.45);
+    arrow([B.x,B.y],[B.x+B.w+16,B.y],C.mute,1.5,pred);arrow([B.x,B.y],[B.x,B.y-B.h-10],C.mute,1.5,pred);
+    let sum=0,ps=[[B.x,B.y]];
+    for(let i=0;i<n;i++){const s=samples[i],rad=s.yaw*Math.PI/180,tip=[p[0]-Math.sin(rad)*(125+i*1.5),p[1]-Math.cos(rad)*(125+i*1.5)];
+      line(p,tip,C.green,1,pred*.22);circle(tip,2.4,C.green,1,pred*.55,true);
+      const xx=B.x+B.w*(i+1)/samples.length;ps.push([xx,B.y-B.h*sum/max]);sum+=Math.max(0,s.side);ps.push([xx,B.y-B.h*sum/max]);}
+    poly(ps,C.green,3.2,pred);
+    const reqY=B.y-B.h*S.turnThrust.requiredSide/max;line([B.x,reqY],[B.x+B.w,reqY],C.accent2,1.5,pred,true);
+    txt('所需侧向冲量',B.x+B.w,reqY-12,22,C.accent2,450,pred,'right');
+    txt('0',B.x-20,B.y+29,21,C.mute,450,pred);txt('28 tick',B.x+B.w,B.y+29,21,C.mute,450,pred,'right',true);
+    eq('duty',1045,300,685,t,12.25,13.2,pred);
+    const done=ease(t,13.5,14.05);txt('累计占空请求',1065,477,27,C.ink,450,pred*done);
+    txt('85.4%',1665,483,35,C.green,550,pred*done,'right',true);
+    txt('转角途中的横向贡献，逐 tick 相加。',1065,821,27,C.mute,450,pred);
+  }
+  T.thrust=trackBox(best[0]-12,best[1]-12,24,24,a*select);
+  T.cumulative=trackBox(B.x,B.y-B.h,B.w,B.h,pred);
+}
+function spin(cam,t,f,T){const op=env(t,15.65,16.25,18.1,18.9);if(op<.001)return;
+  const p=point(cam,f.state.x,f.state.z),samples=S.turnThrust.samples,n=Math.floor(ease(t,16,17.25)*23),B={x:1060,y:730,w:665,h:220};
+  const at=(tick,om)=>[B.x+B.w*tick/24,B.y-B.h*(om+8)/10];
+  arrow([B.x,B.y],[B.x+B.w+15,B.y],C.mute,1.5,op);arrow([B.x,B.y],[B.x,B.y-B.h-14],C.mute,1.5,op);
+  line(at(0,0),at(24,0),C.line,1,op,true);
+  const co=[at(0,f.state.omega),...f.coast.slice(0,n).map((s,i)=>at(i+1,s.omega))];
+  const controlled=[at(0,f.state.omega),...samples.slice(0,n).map(s=>at(s.tick,s.omega))];
+  poly(co,C.accent2,3,op);poly(controlled,C.green,3,op);
+  eq('omega',1060,300,650,t,15.95,16.7,op);
+  txt('角速度 ω',B.x,471,27,C.mute,450,op);
+  txt('松开全部按键',B.x+B.w,B.y-43,23,C.accent2,450,op,'right');
+  txt('预测 A / D 反馈',B.x+B.w,B.y-B.h+35,23,C.green,450,op,'right');
+  txt('0',B.x-20,at(0,0)[1]+8,21,C.mute,450,op);txt('24 tick',B.x+B.w,B.y+32,21,C.mute,450,op,'right',true);
+  line(p,[B.x,B.y],C.purple,1.2,op*.35);
+  if(n){const last=f.coast[n-1],s=samples[Math.min(n-1,samples.length-1)];
+    hull([p[0]+220,p[1]+20],last.yaw,26,C.accent2,op*.5);hull([p[0]+220,p[1]+20],s.yaw,26,C.green,op*.8);
+    txt('航向预测',p[0]+220,p[1]+87,21,C.mute,450,op,'center');}
+  T.rotation=trackBox(B.x,B.y-B.h,B.w,B.h,op);
+}
+const KEY_POS={w:[1250,430],a:[1160,520],s:[1250,520],d:[1340,520]};
+function keyPositions(t){return Object.fromEntries(Object.entries(KEY_POS).map(([k,[x,y]],i)=>{
+  const source={x:1070+i*185,y:705-i*45},m=OM.gather(t,18.15,19.0,i,4,source,{x,y},{stagger:.02,arc:40,spin:0});return[k,[m.x,m.y]];}));}
+function keys(t,f,T){const alpha=env(t,18.15,19.0,25.1,26.0);if(alpha<.001)return;const positions=keyPositions(t);
+  for(const k of ['w','a','s','d']){const [x,y]=positions[k],down=f.solver.keys[k],col=down?C.green:C.mute;
+    c.save();c.globalAlpha=alpha;c.fillStyle=down?'#203c31':C.ground;c.strokeStyle=col;c.lineWidth=down?2.5:1.5;c.beginPath();c.roundRect(x-32,y-31,64,62,5);c.fill();c.stroke();c.restore();
+    txt(k.toUpperCase(),x,y+11,30,col,500,alpha,'center',true);T['key'+k]=trackBox(x-32,y-31,64,62,alpha);}
+  txt('真实离散按键',1250,620,27,C.mute,450,alpha,'center');
+  txt('TICK '+String(f.idx).padStart(3,'0'),1250,671,27,C.ink,450,alpha,'center',true);
+  txt('每 tick 重新观测、重新决策',1250,738,28,C.ink,450,alpha,'center');
+  const p=point(camAt(t),f.state.x,f.state.z);line(p,[1080,520],C.green,1.2,alpha*.4);
+  // Recorded key history grows from the same controls.
+  const start=Math.max(0,f.idx-40);for(let i=start;i<f.idx;i++){const x=1065+(i-start)*11.5;
+    for(let j=0;j<4;j++){const k=['w','a','s','d'][j];if(F[i].solver.keys[k])line([x,808+j*16],[x+6,808+j*16],C.green,5,alpha*.7);}}
+}
+function finale(t,f,T){const a=ease(t,25.5,26.9,OM.ease.quintInOut);if(a<.001)return;
+  const boat=point(camAt(t),f.state.x,f.state.z);
+  txt('Icer',960,lerp(280,245,a),lerp(85,138,a),C.ink,550,a,'center');
+  write('让推力接住每一次漂移。',740,335,40,C.accent,t,26.1,26.9,450);
+  txt('Minecraft 26.2 · 冰船自动驾驶控制器',960,392,27,C.mute,450,a,'center');
+  txt('346 tick 到达终点',500,934,26,C.ink,450,a);
+  txt('本次平面仿真 · 整船离冰 0 tick',1400,934,26,C.mute,450,a,'right');
+  circle(boat,31,C.accent,1.5,a);T.wordmark=trackBox(800,108,330,153,a);
+}
+function tracking(t){const f=frame(t),cam=camAt(t),p=point(cam,f.state.x,f.state.z),r=Math.max(10,12*cam.zoom*.7);
+  const T={boat:trackBox(p[0]-r*1.35,p[1]-r*1.35,r*2.7,r*2.7,1),route:trackBox(90,242,1740,740,ease(t,.6,2.2))};
+  if(t>=25.5)T.wordmark=trackBox(800,108,330,153,ease(t,25.5,26.9));
+  return T;
+}
+let TRACK={};
+async function seek(t){t=clamp(t,0,DUR);const f=frame(t),cam=camAt(t),p=point(cam,f.state.x,f.state.z),T=tracking(t);
+  c.setTransform(1,0,0,1,0,0);ground(cam,t);
+  // All world primitives share one viewport mask; labels and mathematics stay legible above it.
+  c.save();c.beginPath();c.rect(76,245,1768,730);c.clip();route(cam,t,f);geometry(cam,t,f,T);vectors(cam,t,f,T);solver(cam,t,f,T);spin(cam,t,f,T);
+  hull(p,f.state.yaw,Math.max(10,12*cam.zoom*.7),C.accent,1,ease(t,0,.6,OM.ease.sineInOut));c.restore();
+  keys(t,f,T);captions(t);finale(t,f,T);TRACK=T;
+  if(new URLSearchParams(location.search).has('play')){document.getElementById('scrub').value=t;document.getElementById('clock').textContent=t.toFixed(1)+' / 30s';}
+  return true;
+}
+window.__meta={dur:DUR,fps:30,w:W,h:H,cuts:[],inFrame:{boat:[0,30,'whole'],wordmark:[27,30,'whole']}};
+window.__seek=seek;window.__track=t=>{seek(t);return TRACK;};
+window.__motion=(t0,t1)=>{const a=camAt(t0),b=camAt(t1),mid=camAt((t0+t1)/2),T0=tracking(t0),T1=tracking(t1);
+  return Math.max(OM.screenTravel(a,b,mid),Math.hypot(T0.boat.x-T1.boat.x,T0.boat.y-T1.boat.y),Math.abs(t1-t0)*750);};
+window.__events=()=>[{t:.15,kind:'glass',x:690},{t:.8,kind:'air',x:690},{t:4.45,kind:'air',x:630},{t:5.5,kind:'wood',x:740},{t:6.6,kind:'glass',x:820},{t:8.9,kind:'air',x:700},{t:10.7,kind:'wood',x:840},{t:11.95,kind:'air',x:1060},{t:13.7,kind:'glass',x:1500},{t:15.75,kind:'air',x:1060},{t:17.1,kind:'wood',x:1150},{t:18.2,kind:'air',x:1240},{t:19.25,kind:'sub',x:650},{t:25.25,kind:'glass',x:1250},{t:25.65,kind:'air',x:1400},{t:26.8,kind:'sub',x:960}];
+window.__ready=Promise.all([LOOK.ready,...Object.values(Eq).map(im=>im.decode())]).then(()=>seek(0));
+const args=new URLSearchParams(location.search);let playing=true,base=0,start=0;
+window.__ready.then(()=>{if(args.has('play')){document.getElementById('transport').style.display='flex';start=performance.now();requestAnimationFrame(play);}else seek(Number(args.get('t')||0));});
+function play(now){if(playing){const t=(base+(now-start)/1000)%DUR;seek(t);}requestAnimationFrame(play);}
+document.getElementById('toggle').onclick=()=>{if(playing){base=Number(document.getElementById('scrub').value);playing=false;}else{start=performance.now();playing=true;}document.getElementById('toggle').textContent=playing?'暂停':'播放';};
+document.getElementById('scrub').oninput=e=>{base=Number(e.target.value);start=performance.now();seek(base);};
+</script></body></html>

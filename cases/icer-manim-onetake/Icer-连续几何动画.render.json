@@ -1,0 +1,32 @@
+{
+ "comp": "D:\\PythonProjects\\IceBoatPhysicsLab\\cases\\icer-manim-onetake\\comp.html",
+ "fps": 30,
+ "scale": 1,
+ "size": [
+  1920,
+  1080
+ ],
+ "shutter": 180.0,
+ "samples": "adaptive",
+ "gap_px": 8.0,
+ "samples_per_moving_frame": {
+  "4": 566,
+  "5": 20,
+  "6": 10,
+  "7": 2,
+  "8": 1,
+  "9": 2,
+  "11": 2,
+  "12": 1,
+  "13": 1,
+  "14": 1,
+  "15": 1
+ },
+ "workers": 8,
+ "frames": 900,
+ "still_frames": 293,
+ "cut_frames": 60,
+ "captures": 3126,
+ "seconds": 50.0,
+ "final": false
+}

@@ -1,0 +1,21 @@
+
+Icer-连续几何动画.mp4 — energy map:
+  0.0s |                                                |
+  4.0s |                                                |
+  8.0s |                                                |
+ 12.0s |                                                |
+ 16.0s |                                                |
+ 20.0s |                                                |
+ 24.0s |                        ..:..                   |
+ 28.0s |                        |
+
+  PASS  cadence    shot lengths [0.75, 2.7, 0.9, 4.5, 2.8, 4.0, 2.5, 1.1, 5.85, 1.8, 3.1]  CV 0.56 (need >= 0.25)
+  PASS  rest       still 0.631  longest quiet 10.42 s
+  WARN  burst      no burst — fine for a concept without hits; --ref holds it to a reference
+  PASS  not-flat   row-profile variation 0.81 (advisory, >= 0.35)
+  PASS  audio      peak -7.6 dBFS  clipped 0  quiet 0.475
+  PASS  continuity carry score 1.00 over 1 boundaries; nothing carried at — (probe.py lists each)
+  PASS  curves     peak 124 px/frame @30 fps (projection: at 19.23 s), shutter 180° (render.json); soft curves 98 % of travel, median t80 0.80
+  PASS  framing    boat wholly in frame 0–30 s (901 samples); wordmark wholly in frame 27–30 s (91 samples)
+
+VERDICT: PASS

@@ -1,6 +1,6 @@
 # IceBoatPhysicsLab · Icer
 
-打开 `index.html`，导入地图 JSON 后选择「自动」，即可按实际 tick 回放冰船。实验场包含可编辑路线、世界材料和输入录制；不需要启动 Minecraft。`github/Website/index.html` 是另一个独立网页入口。
+打开 `index.html`，导入地图 JSON 后选择「自动」，即可按实际 tick 回放冰船。实验场包含可编辑路线、世界材料和输入录制；不需要启动 Minecraft。三维工作台的「实验 → 对照地图」提供「单格跑酷」等多层与极细冰面样例，求解器会并行尝试平衡、推进、精细和极速四档并选择最快且可逐刻回放的一档。`github/Website/index.html` 是另一个独立网页入口。
 
 ## 改控制器
 

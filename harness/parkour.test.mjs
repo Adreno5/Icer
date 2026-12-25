@@ -132,6 +132,44 @@ test('single-tile candles, bars and cake can be negotiated without falling to th
   assert(frames.some(e=>Math.abs(e.at.x-.5)>1));
 });
 
+test('single-tile parkour with gaps, corners and drops stays supported every tick',()=>{
+  const map=sample('thin'),field=validate(map);
+  const frames=drive(map);
+  let air=0;
+  for(let i=0;i<frames.length;i++){
+    const {at,kind}=frames[i];
+    assert(!at.ejected&&!at.webbed&&!at.bank&&at.tick===i);
+    assert.notEqual(kind,'dry');assert.notEqual(kind,'unknown');
+    assert.notEqual(field.sample(at).kind,'dry');
+    if(kind==='air'){
+      air++;
+      assert(i+1<frames.length,'ended in the air');
+      assert(frames[i+1].at.y<=at.y+1e-9,'air rose instead of falling');
+    }else if(i>0&&frames[i-1].kind==='air'){
+      assert(kind==='ice'||kind==='water','air run did not land on support');
+    }
+  }
+  assert(air>0&&air<=frames.length/2,'unexpected air time on thin parkour');
+  assert(frames.at(-1).at.x>=14&&frames.at(-1).at.x<15);
+  assert(frames.at(-1).at.z>=35&&frames.at(-1).at.z<37);
+  assert.equal(frames.at(-1).at.y,-4);
+});
+
+test('a stopped hull whose centre hangs over a one-tile gap still crosses the gap',()=>{
+  const blocks=[];
+  for(let z=0;z<3;z++)blocks.push({x:0,y:-1,z,type:'blue'});
+  for(let z=4;z<15;z++)blocks.push({x:0,y:-1,z,type:'blue'});
+  const map={version:4,spawn:{x:.5,y:0,z:3.1,yaw:0},
+    goal:{x0:0,x1:1,z0:12,z1:15,y:0},blocks};
+  const field=validate(map);
+  assert.equal(field.sample(map.spawn).kind,'ice');
+  const frames=drive(map);
+  assert(frames.every(e=>e.kind==='ice'&&e.at.y===0),'hull left support while bridging the gap');
+  assert(frames.some(e=>Math.abs(e.at.x-.5)>.15||Math.abs(e.at.z-3.5)<.6),'never bridged the gap');
+  const last=frames.at(-1).at;
+  assert(last.z>=12&&last.z<15);
+});
+
 for(const kind of ['drops','mixed','islands'])test(kind+' enumeration, independent search and replay',()=>{
   const events=[];
   const {map,proof,stats}=IcerCourse.generate({kind,seed:5510897,legs:5,depth:2,report:e=>events.push(e)});

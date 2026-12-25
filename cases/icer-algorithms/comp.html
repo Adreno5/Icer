@@ -1,0 +1,321 @@
+<!doctype html>
+<!-- onetake composition; motion.js by Patrick, PolyForm Noncommercial 1.0.0. -->
+<html lang="zh-CN"><head><meta charset="utf-8"><title>Icer · 每次漂移，都是一次求解</title>
+<style>
+html,body{margin:0;width:1920px;height:1080px;overflow:hidden;background:#06131e}
+canvas{position:absolute;inset:0;width:1920px;height:1080px}
+#transport{display:none;position:absolute;left:50%;bottom:16px;transform:translateX(-50%);gap:12px;align-items:center;background:#06131ee8;padding:12px 18px;color:#edf6f9;font:14px system-ui;border:1px solid #254252}
+#transport button{border:0;background:#5dd7ee;padding:8px 15px;cursor:pointer}#transport input{width:480px}
+</style></head><body><canvas id="canvas" width="1920" height="1080"></canvas>
+<div id="transport"><button id="toggle">暂停</button><input id="scrub" type="range" min="0" max="32" step=".01"><span id="clock"></span></div>
+<script src="motion.js"></script><script src="look.js"></script><script src="data.js"></script>
+<script>
+const W=1920,H=1080,DUR=32, D=ICER_DATA, F=D.frames, S=F[83].solver;
+const c=document.getElementById('canvas').getContext('2d');
+const C={...LOOK.color,green:'#87e1b0',violet:'#bd9dff',pink:'#ef98b3',muted:'#577587'};
+const {lerp,clamp,tween}=OM;
+const textFont=(size,weight=450)=>LOOK.font('text',size,weight), monoFont=(size,weight=450)=>LOOK.font('mono',size,weight);
+const mix=(a,b,u)=>lerp(a,b,u), on=(t,a,b)=>OM.tween(t,a,b,OM.ease.sineInOut);
+const between=(t,a,b,c,d)=>on(t,a,b)*(1-on(t,c,d));
+const WORLD_SCALE=10;
+function world(x,z){return [960+(x-43)*WORLD_SCALE,540-(z-14)*WORLD_SCALE]}
+function keyTick(t){
+  if(t<=17.8)return 83;
+  if(t<21.0)return mix(83,121,(t-17.8)/3.2);
+  if(t<25.6)return mix(121,346,(t-21)/4.6);
+  return 346;
+}
+function frame(t){const u=keyTick(t),i=Math.floor(u),a=F[i],b=F[Math.min(i+1,F.length-1)];
+  const state={...a.state};for(const k of ['x','z','vx','vz','yaw','omega'])state[k]=mix(a.state[k],b.state[k],u-i);
+  return {...a,state,idx:i};}
+// Camera is keyed in screen coordinates around the continuously visible boat.
+function camera(t){
+  const f=frame(t),p=world(f.state.x,f.state.z);
+  const v=OM.camera(t,[{t:0,x:1230,y:600,zoom:8.5,rot:-.045},
+    {t:1.8,x:1230,y:600,zoom:8.5,rot:-.045},
+    {t:3.5,x:560,y:535,zoom:3.15,rot:.02,curve:OM.ease.quintInOut},
+    {t:6.05,x:560,y:535,zoom:3.15,rot:.02},
+    {t:7,x:465,y:560,zoom:2.65,rot:0,curve:OM.ease.expoInOut},
+    {t:17.8,x:465,y:560,zoom:2.65,rot:0},
+    {t:18.4,x:560,y:525,zoom:2.8,rot:0,curve:OM.ease.sineInOut},
+    {t:21.3,x:655,y:550,zoom:2.1,rot:0},
+    {t:25.6,x:655,y:550,zoom:2.1,rot:0},
+    {t:26.6,x:710,y:555,zoom:1.0,rot:0,curve:OM.ease.quintInOut},
+    {t:27.4,x:710,y:555,zoom:1,rot:0},
+    {t:28.8,x:960,y:540,zoom:.68,rot:0,curve:OM.ease.expoInOut},
+    {t:32,x:960,y:540,zoom:.68,rot:0}],{W,H});
+  // OM.view places world p at v.x,v.y even when the camera rotates.
+  const a=Math.cos(v.rot)*v.zoom,b=Math.sin(v.rot)*v.zoom;
+  const dx=v.x-W/2,dy=v.y-H/2;
+  return {x:p[0]-(a*dx+b*dy)/(v.zoom*v.zoom),
+    y:p[1]-(-b*dx+a*dy)/(v.zoom*v.zoom),zoom:v.zoom,rot:v.rot};
+}
+function point(cam,x,z){const p=world(x,z);return OM.project(OM.view(cam,{W,H}),p[0],p[1]);}
+function segment(a,b,col,width=1,alpha=1,dashed=false){c.save();c.globalAlpha=alpha;c.strokeStyle=col;c.lineWidth=width;c.lineCap='round';if(dashed)c.setLineDash([7,9]);c.beginPath();c.moveTo(...a);c.lineTo(...b);c.stroke();c.restore();}
+function path(points,col,width=2,alpha=1,dashed=false){if(points.length<2)return;c.save();c.globalAlpha=alpha;c.strokeStyle=col;c.lineWidth=width;c.lineJoin='round';c.lineCap='round';if(dashed)c.setLineDash([5,8]);c.beginPath();points.forEach((p,i)=>i?c.lineTo(...p):c.moveTo(...p));c.stroke();c.restore();}
+function dot(x,y,r,col,alpha=1){c.save();c.globalAlpha=alpha;c.fillStyle=col;c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.fill();c.restore();}
+function ring(x,y,r,col,width=1,alpha=1,a=0,b=Math.PI*2){c.save();c.globalAlpha=alpha;c.strokeStyle=col;c.lineWidth=width;c.beginPath();c.arc(x,y,r,a,b);c.stroke();c.restore();}
+function txt(s,x,y,size=24,col=C.ink,weight=450,align='left',mono=false,alpha=1){c.save();c.globalAlpha=alpha;c.font=mono?monoFont(size,weight):textFont(size,weight);c.fillStyle=col;c.textAlign=align;c.textBaseline='alphabetic';c.fillText(s,x,y);c.restore();}
+function rect(x,y,w,h,fill,alpha=1){c.save();c.globalAlpha=alpha;c.fillStyle=fill;c.fillRect(x,y,w,h);c.restore();}
+function arrow(a,b,col,width=2,alpha=1){segment(a,b,col,width,alpha);const ang=Math.atan2(b[1]-a[1],b[0]-a[0]);c.save();c.globalAlpha=alpha;c.fillStyle=col;c.beginPath();c.moveTo(...b);c.lineTo(b[0]-12*Math.cos(ang-.45),b[1]-12*Math.sin(ang-.45));c.lineTo(b[0]-12*Math.cos(ang+.45),b[1]-12*Math.sin(ang+.45));c.closePath();c.fill();c.restore();}
+function diamond(x,y,r,col,alpha=1){c.save();c.globalAlpha=alpha;c.fillStyle=col;c.beginPath();c.moveTo(x,y-r);c.lineTo(x+r,y);c.lineTo(x,y+r);c.lineTo(x-r,y);c.closePath();c.fill();c.restore();}
+function popText(s,x,y,size,col,t,t0){const m=OM.wordRise(t,t0,{dist:20,zeta:.67,omega:24});txt(s,x,y+m.y,size,col,550,'left',false,m.op);}
+const colors={blue:'#164255',packed:'#264751',ice:'#2c505b',ground:'#172932'};
+function terrain(cam,t){
+  const alpha=on(t,1.9,3.2)*(1-on(t,27.3,28.65));
+  if(alpha<.001)return;
+  const M=OM.view(cam,{W,H}), sz=WORLD_SCALE*cam.zoom;
+  c.save();c.globalAlpha=.68*alpha;
+  for(const tile of D.tiles){const a=point(cam,tile.x,tile.z+1);if(a[0]<-sz*2||a[0]>W+sz*2||a[1]<-sz*2||a[1]>H+sz*2)continue;
+    const b=point(cam,tile.x+1,tile.z+1),d=point(cam,tile.x,tile.z),e=point(cam,tile.x+1,tile.z);
+    c.fillStyle=colors[tile.type];c.beginPath();c.moveTo(...a);c.lineTo(...b);c.lineTo(...e);c.lineTo(...d);c.closePath();c.fill();
+    c.strokeStyle='#426579';c.globalAlpha=.12*alpha;c.lineWidth=.75;c.stroke();c.globalAlpha=.68*alpha;
+  }c.restore();
+}
+function ground(cam,t){
+  rect(0,0,W,H,C.ground);
+  // One continuous ice plane. Far-grid parallax makes the camera move readable.
+  const M=OM.view(cam,{W,H,depth:1.5});
+  c.save();c.globalAlpha=.15;c.strokeStyle=C.line;c.lineWidth=1;
+  for(let x=-2200;x<4000;x+=100){const a=OM.project(M,x,-1600),b=OM.project(M,x,2200);segment(a,b,C.line,1,.7);}
+  for(let y=-1600;y<2200;y+=100){const a=OM.project(M,-2200,y),b=OM.project(M,4000,y);segment(a,b,C.line,1,.7);}
+  c.restore();terrain(cam,t);
+  // Screen-space margins darken the busy world beneath readable type.
+  const g=c.createLinearGradient(0,0,0,260);g.addColorStop(0,'#06131efc');g.addColorStop(1,'#06131e00');c.fillStyle=g;c.fillRect(0,0,W,260);
+  const edge=c.createLinearGradient(0,830,0,H);edge.addColorStop(0,'#06131e00');edge.addColorStop(1,'#06131efc');c.fillStyle=edge;c.fillRect(0,830,W,250);
+}
+function route(cam,t,f){
+  const alpha=on(t,1.65,3.1)*(1-on(t,27.2,28.55));if(alpha<.001)return;
+  const r=D.route.map(p=>point(cam,p.x,p.z));
+  path(r,C.accent,3,.38*alpha);
+  const hist=F.slice(0,f.idx+1).map(p=>point(cam,p.state.x,p.state.z));path(hist,C.ink,2.5,.8*alpha);
+  const start=point(cam,D.route[0].x,D.route[0].z),end=point(cam,D.route.at(-1).x,D.route.at(-1).z);
+  ring(...start,9,C.mute,2,.8*alpha);diamond(...end,11,C.accent,alpha);
+}
+function boat(cam,t,f){
+  const a=1-on(t,27.8,28.7),p=point(cam,f.state.x,f.state.z),r=cam.zoom*7.0;
+  if(a<=0)return;
+  const yaw=-f.state.yaw*Math.PI/180+cam.rot;
+  c.save();c.globalAlpha=a;c.translate(...p);c.rotate(yaw);c.scale(r,r);
+  // A hull, with a pointed bow and two ribs. Its bow agrees with H(yaw).
+  c.fillStyle=C.accent;c.strokeStyle=C.ink;c.lineWidth=.12;
+  c.beginPath();c.moveTo(0,-1.2);c.lineTo(.72,-.35);c.lineTo(.65,1.0);c.lineTo(-.65,1.0);c.lineTo(-.72,-.35);c.closePath();c.fill();c.stroke();
+  c.fillStyle=C.ground;c.beginPath();c.moveTo(0,-.9);c.lineTo(.5,-.25);c.lineTo(.45,.7);c.lineTo(-.45,.7);c.lineTo(-.5,-.25);c.closePath();c.fill();
+  c.strokeStyle=C.accent;c.lineWidth=.16;c.beginPath();c.moveTo(-.5,.05);c.lineTo(.5,.05);c.moveTo(-.45,.55);c.lineTo(.45,.55);c.stroke();c.restore();
+  if(t<27.3){diamond(...p,4,C.accent,a);}
+  return p;
+}
+function vectors(cam,t,f){
+  const env=(1-on(t,27.2,28))* (1-.55*between(t,6.5,7,17.4,18));if(env<=0)return;
+  const p=point(cam,f.state.x,f.state.z),yaw=f.state.yaw*Math.PI/180;
+  const heading=[-Math.sin(yaw),Math.cos(yaw)],speed=Math.hypot(f.state.vx,f.state.vz);
+  const len=t<2.3?195:100;
+  const tip=(x,z,l)=>{const q=point(cam,f.state.x+x,f.state.z+z),d=Math.hypot(q[0]-p[0],q[1]-p[1]);return [p[0]+(q[0]-p[0])*l/d,p[1]+(q[1]-p[1])*l/d]};
+  const h=tip(...heading,len),v=tip(f.state.vx,f.state.vz,len*1.26);
+  arrow(p,h,C.accent,3,env);arrow(p,v,C.accent2,3,env);
+  const ah=Math.atan2(h[1]-p[1],h[0]-p[0]),av=Math.atan2(v[1]-p[1],v[0]-p[0]);
+  const da=Math.atan2(Math.sin(av-ah),Math.cos(av-ah));
+  c.save();c.globalAlpha=.1*env;c.fillStyle=C.accent2;c.beginPath();c.moveTo(...p);c.arc(...p,Math.min(105,len*.7),ah,ah+da,da<0);c.closePath();c.fill();c.restore();
+  txt('船头 H',h[0]+14,h[1]+8,22,C.accent,450,'left',false,env);
+  txt('速度 v',v[0]+14,v[1]+8,22,C.accent2,450,'left',false,env);
+  if(t<2.5){txt('世界速度不会随船头一起旋转',1140,920,26,C.mute,450,'center',false,env);}
+}
+function projection(cam,t,f){
+  const env=between(t,3.1,3.7,17.3,18.0);if(env<=0)return;
+  const p=point(cam,f.state.x,f.state.z),q=point(cam,f.route.projection.x,f.route.projection.z),a=point(cam,f.route.p.x,f.route.p.z);
+  segment(p,q,C.pink,2,env,true);dot(...q,6,C.pink,env);
+  txt('最近投影 Q',q[0]-24,q[1]+47,21,C.pink,450,'right',false,env);
+  const lim=Math.floor(on(t,3.7,4.65)*f.chord.length);
+  f.chord.slice(0,lim).forEach((s,i)=>{const r=point(cam,s.x,s.z);dot(...r,i%4===0?5:2.5,s.safe?C.green:C.pink,env);if(i%4===0){const h=cam.zoom*WORLD_SCALE*1.375;rect(r[0]-h/2,r[1]-h/2,h,h,s.safe?C.green:C.pink,.08*env);}});
+  segment(p,a,C.accent2,1.5,env,true);ring(...a,11,C.accent2,2,env);dot(...a,4,C.accent2,env);
+  txt('预瞄 P',a[0]+18,a[1]-12,22,C.accent2,550,'left',false,env);
+  const all=f.chord.every(s=>s.safe), lab=all?'整船冰面采样通过':'弦线含离冰采样';
+  txt(lab,a[0]+18,a[1]+18,18,all?C.green:C.pink,450,'left',false,env);
+}
+const MAIN={x:1100,y:275,w:665,h:360}, SMALL={x:1315,y:232,w:435,h:140};
+function searchRect(t){
+  if(t<10.05)return OM.morphRect(t,6.2,6.95,{x:635,y:570,w:4,h:4},MAIN,{curve:OM.ease.expoOut});
+  return OM.morphRect(t,10.05,10.75,MAIN,SMALL,{curve:OM.ease.expoInOut});
+}
+function scopePanel(r,opacity=1){rect(r.x-26,r.y-48,r.w+64,r.h+105,C.ground,.94*opacity);segment([r.x,r.y+r.h],[r.x+r.w,r.y+r.h],C.line,1,opacity);segment([r.x,r.y],[r.x,r.y+r.h],C.line,1,opacity);}
+function search(t,cam,f){
+  const opacity=between(t,6.25,6.75,21.1,21.6);if(opacity<.001)return null;
+  const R=searchRect(t),evals=S.evaluations,n=evals.length;
+  const reveal=on(t,6.8,9.4), count=Math.max(1,Math.floor(n*reveal));
+  const lo=Math.log10(Math.min(...evals.map(v=>v.cost))),hi=Math.log10(Math.max(...evals.map(v=>v.cost)));
+  const ax=u=>R.x+(u/S.parallelLimit+1)*.5*R.w,
+    ay=cost=>R.y+R.h-(Math.log10(cost)-lo)/(hi-lo)*R.h;
+  const origin=point(cam,f.state.x,f.state.z),wire=on(t,6.2,6.85);
+  path([origin,[origin[0]+105,origin[1]],[R.x-55,R.y+R.h*.72],[R.x,R.y+R.h*.72]],C.violet,1.2,wire*.7*opacity);
+  scopePanel(R,opacity);
+  txt(t<10.4?'候选推力 / 目标函数':'保留最优候选',R.x,R.y-17,t<10.4?25:19,C.mute,450,'left',false,opacity);
+  txt('log₁₀ J',R.x+R.w,R.y-17,18,C.mute,450,'right',true,opacity);
+  for(let k=0;k<=4;k++){const y=R.y+R.h*k/4;segment([R.x,y],[R.x+R.w,y],C.line,1,opacity*.7);}
+  segment([ax(0),R.y],[ax(0),R.y+R.h],C.line,1,opacity,true);
+  evals.slice(0,count).forEach((v,i)=>dot(ax(v.parallel),ay(v.cost),i===count-1?6:3.5,i===count-1?C.ink:C.accent2,opacity*(.3+.7*i/n)));
+  const best=[ax(S.bestW.parallel),ay(S.bestW.cost)];
+  if(t>9.35){diamond(...best,8,C.violet,opacity);txt('最佳 W 方向',best[0]+15,best[1]-16,18,C.violet,550,'left',false,opacity);}
+  if(t<10.6){txt('−0.0325',R.x,R.y+R.h+33,18,C.mute,450,'left',true,opacity);txt('+0.0325',R.x+R.w,R.y+R.h+33,18,C.mute,450,'right',true,opacity);txt('沿线推力 u∥',R.x+R.w/2,R.y+R.h+34,20,C.mute,450,'center',false,opacity);
+    const iter=Math.floor(on(t,7.1,9.5)*14);
+    for(const branch of [-1,1]){const rs=S.searchRanges.filter(r=>r.branch===branch&&r.iteration<=iter);rs.forEach((r,i)=>{const y=R.y+R.h+69+(branch>0?45:0)+i*.9;segment([ax(r.left),y],[ax(r.right),y],C.accent2,1.8,opacity*(.18+.82*i/15));});}
+    txt('两支黄金分割 / 各 14 次迭代',R.x,R.y+R.h+164,22,C.accent2,450,'left',false,opacity);
+    txt(`${count} / ${n} evaluations`,R.x+R.w,R.y+R.h+164,20,C.mute,450,'right',true,opacity);
+  }
+  return {R,best,opacity};
+}
+function thrustCircle(t,cam,f){
+  const alpha=between(t,7.0,7.5,17.2,18);if(alpha<.001)return;
+  const origin=point(cam,f.state.x,f.state.z),p=[origin[0]+130,origin[1]+10],r=146;
+  ring(...p,r,C.violet,1.3,alpha*.7);
+  const angle=S.bestW.yaw*Math.PI/180, tip=[p[0]-Math.sin(angle)*r,p[1]-Math.cos(angle)*r];
+  const a=on(t,8,9.4);arrow(p,[mix(p[0],tip[0],a),mix(p[1],tip[1],a)],C.violet,3,alpha);
+  txt('W 推力幅值 = 0.04',p[0],p[1]+r+45,22,C.violet,450,'center',false,alpha);
+  txt('ψ* = '+S.bestW.yaw.toFixed(2)+'°',p[0],p[1]+r+75,21,C.mute,450,'center',true,alpha);
+  return {p,r,tip,alpha};
+}
+function cumulative(t,cam,f){
+  let alpha=between(t,10.25,10.9,17.4,18);if(alpha<.001)return;
+  const origin=point(cam,f.state.x,f.state.z),center=[origin[0]+130,origin[1]+10],samples=S.turnThrust.samples;
+  const count=Math.min(samples.length,Math.floor(on(t,10.7,13.4)*samples.length)), sign=Math.sign(S.sideThrust);
+  for(let i=0;i<count;i++){const sample=samples[i],a=sample.yaw*Math.PI/180,r=154+i*2.3;
+    const tip=[center[0]-Math.sin(a)*r,center[1]-Math.cos(a)*r];
+    arrow(center,tip,C.green,1,alpha*(.13+.58*(i+1)/samples.length));dot(...tip,3,C.green,alpha);
+    if(i===count-1)txt('t + '+sample.tick,tip[0]+14,tip[1],20,C.green,450,'left',true,alpha);
+  }
+  alpha*=1-on(t,14.9,15.35);if(alpha<.001)return;
+  const A={x:1100,y:493,w:665,h:264};scopePanel(A,alpha);
+  txt('每个中间船头角，都贡献侧向冲量',A.x,A.y-22,24,C.green,450,'left',false,alpha);
+  const max=Math.max(S.turnThrust.availableSide,S.turnThrust.requiredSide)*1.05;
+  const xy=(k,v)=>[A.x+k/samples.length*A.w,A.y+A.h-v/max*A.h];
+  for(let j=0;j<=4;j++)segment([A.x,A.y+A.h*j/4],[A.x+A.w,A.y+A.h*j/4],C.line,1,alpha*.7);
+  for(const [key,col] of [['availableSide',C.green],['requiredSide',C.accent2]]){
+    let prev=xy(0,0);for(const s of samples.slice(0,count)){const q=xy(s.tick,s[key]);path([prev,[q[0],prev[1]],q],col,2.5,alpha);prev=q;}
+    dot(...prev,5,col,alpha);
+  }
+  txt('Σ max(0, side[i])',A.x,A.y+A.h+40,20,C.green,450,'left',true,alpha);
+  txt('|侧向请求| × ticks',A.x+330,A.y+A.h+40,20,C.accent2,450,'left',false,alpha);
+  if(t>13.4){
+    popText('0.6548 / 0.7663 = 85.4%',A.x,A.y+A.h+102,31,C.ink,t,13.5);
+    rect(A.x,A.y+A.h+127,A.w,8,C.line,alpha);
+    rect(A.x,A.y+A.h+127,A.w*S.turnThrust.duty,8,C.green,alpha);
+    txt('累计 W 占空请求',A.x,A.y+A.h+166,21,C.mute,450,'left',false,alpha);
+    txt('离散按键仍由逐 tick 反馈输出',A.x+A.w,A.y+A.h+166,20,C.mute,450,'right',false,alpha);
+  }
+  return {A,alpha,count};
+}
+function rotation(t,cam,f){
+  const alpha=between(t,14.9,15.4,18.7,19.2);if(alpha<.001)return;
+  // The impulse panel compresses into a rail; its tick axis opens into angular velocity.
+  const a=on(t,14.9,15.6),R={x:1100,y:488,w:665,h:250};
+  rect(R.x-27,R.y-65,R.w+65,R.h+123,C.ground,alpha*.98);
+  scopePanel(R,alpha);txt('预测角速度 / 提前反打',R.x,R.y-23,25,C.accent,550,'left',false,alpha);
+  const maxTick=28,low=-8,hi=1, at=(k,v)=>[R.x+k/maxTick*R.w,R.y+R.h-(v-low)/(hi-low)*R.h];
+  const n=Math.floor(on(t,15.35,16.45)*28), pred=[at(0,F[83].state.omega)],coast=[at(0,F[83].state.omega)];
+  for(const sample of S.turnThrust.samples.slice(0,n))pred.push(at(sample.tick,sample.omega));
+  F[83].coast.slice(0,Math.min(n,24)).forEach((s,i)=>coast.push(at(i+1,s.omega)));
+  for(let j=0;j<4;j++)segment([R.x,R.y+R.h*j/3],[R.x+R.w,R.y+R.h*j/3],C.line,1,alpha*.7);
+  path(coast,C.mute,2,alpha,true);path(pred,C.accent,3,alpha);
+  const ref=at(0,S.referenceOmega)[1];segment([R.x,ref],[R.x+R.w,ref],C.accent2,1,alpha,true);
+  txt('ωref',R.x+R.w,ref-12,19,C.accent2,450,'right',true,alpha);
+  txt('释放按键',R.x,R.y+R.h+40,20,C.mute,450,'left',false,alpha);
+  txt('A/D 反馈预测',R.x+220,R.y+R.h+40,20,C.accent,450,'left',false,alpha);
+  if(t>16.5){popText('反打，制动旋转惯性',R.x,R.y+R.h+110,31,C.ink,t,16.5);}
+  return {R,alpha};
+}
+function keyGrid(t,f){
+  const alpha=between(t,17.9,18.3,25.7,26.1);if(alpha<.001)return;
+  const X=1090,Y=270,BW=15,BH=31,GAP=7,cols=42;
+  rect(X-32,Y-75,728,383,C.ground,.95*alpha);
+  txt('真实输出 / W A S D',X,Y-27,27,C.ink,550,'left',false,alpha);
+  txt('01 tick = 一列',X+660,Y-27,18,C.mute,450,'right',false,alpha);
+  const idx=Math.min(345,f.idx),start=Math.max(0,idx-cols+1);
+  ['w','a','s','d'].forEach((key,j)=>{
+    txt(key.toUpperCase(),X-13,Y+j*(BH+GAP)+23,24,C.mute,450,'right',true,alpha);
+    for(let i=0;i<cols;i++){const fi=Math.min(345,start+i),pressed=F[fi].solver.keys[key];
+      const color=key==='w'?C.green:key==='s'?C.pink:C.accent;
+      rect(X+i*BW,Y+j*(BH+GAP),BW-3,BH,pressed?color:C.line,alpha*(pressed?.88:.42));
+    }
+  });
+  const currentCol=Math.min(cols-1,idx-start);segment([X+currentCol*BW-2,Y-5],[X+currentCol*BW-2,Y+152],C.ink,2,alpha);
+  txt('下一 tick，重新投影、预瞄、求解',X,Y+223,25,C.mute,450,'left',false,alpha);
+  txt('v = '+Math.hypot(f.state.vx,f.state.vz).toFixed(3)+' 格/tick',X,Y+269,24,C.accent,450,'left',true,alpha);
+  txt('ω = '+f.state.omega.toFixed(2)+' °/tick',X,Y+312,24,C.accent2,450,'left',true,alpha);
+}
+function narrative(t,f){
+  const intro=1-on(t,1.85,2.5);
+  if(intro>0){
+    txt('ICER / INVERSE DYNAMICS',82,85,21,C.accent,550,'left',true,intro);
+    const j=OM.wordRise(t,.14,{dist:24,zeta:.67,omega:24});
+    txt('每次漂移',82,286+j.y,83,C.ink,550,'left',false,j.op*intro);
+    const k=OM.wordRise(t,.34,{dist:30,zeta:.7,omega:21});
+    txt('都是一次求解。',82,404+k.y,83,C.accent,600,'left',false,k.op*intro);
+    txt('零横向抓地力 / 船头与世界速度分离',87,494,27,C.mute,450,'left',false,intro);
+    txt('展开第 83 tick 的内部计算',87,553,23,C.mute,450,'left',false,intro);
+  }
+  const body=between(t,2.65,3.15,26.65,27.2);
+  txt('ICER',78,84,29,C.ink,650,'left',false,body);txt('/ CONTROL INTERNALS',177,84,17,C.mute,450,'left',true,body);
+  txt('T+'+String(f.idx).padStart(3,'0'),1840,84,23,C.accent,450,'right',true,body);
+  const labels=[['01 / GEOMETRY','投影路线，选出冰面安全预瞄点',2.8,6.05],
+    ['02 / INVERSE DYNAMICS','把推力与转角代价一起求解',6.2,10.1],
+    ['03 / CUMULATIVE THRUST','转向途中，累计每一 tick 的侧向冲量',10.35,14.7],
+    ['04 / ANGULAR INERTIA','预报角速度，提前反打',14.9,17.85],
+    ['05 / CLOSED LOOP','输出真实按键，再进入下一次反馈',18.0,25.5]];
+  for(const [en,zh,a,b]of labels){const op=between(t,a,a+.26,b,b+.3);const rise=OM.wordRise(t,a,{dist:12,zeta:.8,omega:25});txt(en,80,149+rise.y,18,C.mute,450,'left',true,op);txt(zh,78,208+rise.y,37,C.ink,550,'left',false,op);}
+  const cap=between(t,2.9,3.3,27,27.4);
+  let line='贝塞尔路线 → 最近投影 → 弦线船体采样 → 安全预瞄';
+  if(t>=6.2&&t<10.35)line='目标函数：推力误差² + 船头转角代价 + 路线引导代价';
+  if(t>=10.35&&t<14.9)line='28 tick 预测：不是等船头转完，转向途中也积累推力';
+  if(t>=14.9&&t<18)line='松开 A/D，角速度仍在衰减；反打才能主动制动旋转';
+  if(t>=18&&t<21)line='当前 tick 的真实反馈 / 慢速展示按键与船体响应';
+  if(t>=21&&t<25.6)line='后续驾驶 2.45× 回放 / 相同控制器继续逐 tick 求解';
+  if(t>=25.6)line='当前 Icer 控制器 / oscillation_map 水平冰面仿真';
+  txt(line,80,994,26,C.mute,450,'left',false,cap);
+  if(t>25.65&&t<27.4){const op=between(t,25.65,26.0,27.1,27.5);txt('本次仿真到达终点',1100,340,40,C.ink,550,'left',false,op);txt('346',1100,458,91,C.accent,600,'left',true,op);txt('ticks',1320,455,26,C.mute,450,'left',true,op);txt('228.98 格 · 整船离冰 0 tick',1100,533,26,C.green,450,'left',false,op);}
+}
+function end(t,cam,f){
+  if(t<27.35)return;
+  const k=on(t,27.35,28.85),p=point(cam,f.state.x,f.state.z);
+  rect(0,0,W,H,C.ground,k);
+  const r=OM.morphRect(t,27.35,28.8,{x:p[0]-8,y:p[1]-8,w:16,h:16},{x:1215,y:552,w:16,h:16},{curve:OM.ease.expoInOut});
+  diamond(r.cx,r.cy,8,C.accent,1);
+  const op=on(t,27.6,28.2);
+  txt('ICER',933,597,164,C.ink,650,'center',false,op);
+  txt('每个 tick，都把漂移算进去。',960,708,29,C.mute,450,'center',false,op);
+  txt('MINECRAFT 26.2 / HORIZONTAL ICE SIMULATION',960,789,17,C.mute,450,'center',true,op);
+}
+function draw(t){const cam=camera(t),f=frame(t);ground(cam,t);route(cam,t,f);boat(cam,t,f);vectors(cam,t,f);projection(cam,t,f);search(t,cam,f);thrustCircle(t,cam,f);cumulative(t,cam,f);rotation(t,cam,f);keyGrid(t,f);narrative(t,f);end(t,cam,f);return true;}
+window.__meta={dur:DUR,fps:30,w:W,h:H,cuts:[],inFrame:{boat:[0,27.3,'whole'],wordmark:[29,32,'whole']}};
+window.__seek=async t=>draw(clamp(t,0,DUR));
+function tracking(t){const f=frame(t),cam=camera(t),p=point(cam,f.state.x,f.state.z),r=cam.zoom*9;
+  const out={boat:{x:p[0]-r,y:p[1]-r,w:r*2,h:r*2,op:1-on(t,27.8,28.7)},
+    wordmark:{x:713,y:438,w:500,h:400,op:on(t,27.6,28.2)}};
+  const seal=t<27.35?{x:p[0]-4,y:p[1]-4,w:8,h:8}:
+    OM.morphRect(t,27.35,28.8,{x:p[0]-8,y:p[1]-8,w:16,h:16},{x:1215,y:552,w:16,h:16},{curve:OM.ease.expoInOut});
+  out.seal={...seal,op:1};
+  if(t<2.5)out.hook={x:82,y:210,w:790,h:350,op:1-on(t,1.85,2.5)};
+  const graph=searchRect(t),searchAlpha=between(t,6.25,6.75,21.1,21.6);
+  out.search={...graph,op:searchAlpha};
+  const vals=S.evaluations,count=Math.max(1,Math.floor(vals.length*on(t,6.8,9.4)));
+  const lo=Math.log10(Math.min(...vals.map(v=>v.cost))),hi=Math.log10(Math.max(...vals.map(v=>v.cost)));
+  vals.slice(0,count).forEach((v,i)=>{out['candidate'+i]={x:graph.x+(v.parallel/S.parallelLimit+1)*.5*graph.w-4,y:graph.y+graph.h-(Math.log10(v.cost)-lo)/(hi-lo)*graph.h-4,w:8,h:8,op:searchAlpha};});
+  // The tick axes persist while cumulative impulse becomes angular prediction.
+  const graphBlend=on(t,14.9,15.4);
+  out.forecastAxis={x:1100,y:mix(493,488,graphBlend),w:665,h:mix(264,250,graphBlend),op:between(t,10.25,10.9,18.7,19.2)};
+  out.keys={x:1090,y:270,w:665,h:160,op:between(t,17.9,18.3,25.7,26.1)};
+  return out;
+}
+window.__track=tracking;
+window.__motion=(a,b)=>{const A=tracking(a),B=tracking(b);let travel=0;for(const [id,v] of Object.entries(A)){const u=B[id];if(!u)continue;travel=Math.max(travel,Math.hypot(v.x-u.x,v.y-u.y)+Math.abs(v.w-u.w)+Math.abs(v.h-u.h));}return Math.max(travel,OM.screenTravel(camera(a),camera(b),camera((a+b)/2),{W,H}));};
+window.__events=()=>[{t:.14,kind:'glass',x:600},{t:1.95,kind:'air',x:1300},{t:3.8,kind:'wood',x:610},{t:6.2,kind:'air',x:1100},{t:7.0,kind:'sub',x:1300},{t:9.4,kind:'glass',x:1300},{t:10.25,kind:'air',x:1150},{t:13.5,kind:'glass',x:1300},{t:14.9,kind:'air',x:1300},{t:16.5,kind:'wood',x:1200},{t:17.8,kind:'sub',x:600},{t:21,kind:'air',x:1000},{t:25.65,kind:'glass',x:1200},{t:27.35,kind:'air',x:900},{t:28.5,kind:'sub',x:960}];
+window.__ready=LOOK.ready.then(()=>document.fonts.ready).then(()=>draw(0));
+const params=new URLSearchParams(location.search);
+window.__ready.then(()=>{
+  if(params.has('play')){
+    const transport=document.getElementById('transport'),scrub=document.getElementById('scrub'),clock=document.getElementById('clock'),button=document.getElementById('toggle');transport.style.display='flex';
+    let running=true,start=performance.now(),offset=0;
+    function animate(now){let t=running?offset+(now-start)/1000:offset;if(t>DUR){t=0;offset=0;start=now;}draw(t);scrub.value=t;clock.textContent=t.toFixed(2)+' / 32';requestAnimationFrame(animate);}
+    button.onclick=()=>{if(running)offset+=(performance.now()-start)/1000;else start=performance.now();running=!running;button.textContent=running?'暂停':'播放';};
+    scrub.oninput=()=>{offset=+scrub.value;start=performance.now();};requestAnimationFrame(animate);
+  }else if(params.has('t'))draw(+params.get('t'));
+});
+</script></body></html>

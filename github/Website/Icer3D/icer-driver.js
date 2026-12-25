@@ -125,6 +125,30 @@
       }
       return null;
     }
+    // A same-level gap of two cells leaves a short unsupported window. The boat
+    // crosses it in a single tick when its speed beats that window and the hull
+    // stays supported at both tick boundaries. Only offer such an edge when a
+    // straight same-height runway behind the launch node can build that speed.
+    function gapLink(a,b){
+      if(!a.c.ice||!b.c.ice)return null;
+      const dx=b.x-a.x,dz=b.z-a.z;
+      if(abs(dx)>1e-6&&abs(dz)>1e-6)return null;
+      const span=abs(dx)+abs(dz),window=span-(1+2*H);
+      if(window<=0||window>1.75)return null;
+      const sx=dx>0?1:dx<0?-1:0,sz=dz>0?1:dz<0?-1:0;
+      let run=0;
+      for(let s=.5;s<=16;s+=.5){
+        const p={x:a.x-sx*s,y:a.y,z:a.z-sz*s};
+        if(!field.clear(p,p,a.y)||field.sample(p).kind!=='ice')break;
+        run=s;
+      }
+      if(!run)return null;
+      const f=a.c.friction??.98;
+      let v=0,d=0;
+      for(let t=0;t<400&&d<run;t++){v=v*f+.04;d+=v;}
+      if(v<window+.2)return null;
+      return 1+3*window;
+    }
     let visited=0,front=[];
     while(heap.list.length&&visited<120000){
       const [cost,b]=heap.pop();
@@ -134,15 +158,20 @@
         front.push(coord(b));
         if(front.length===48){report({stage:'flood',front,visited});front=[];}
       }
-      const link=a=>{
+      const link=(a,gapOnly=false)=>{
         if(a===b||a.cost<=cost)return;
         const d=distance(a,b),drop=a.y-b.y;
         let extra=penalty?.get(a.c)??0,via=null;
         if(abs(drop)<1e-6){
           if(d>1.6){
             const mid={x:(a.x+b.x)/2,y:a.y,z:(a.z+b.z)/2};
-            if(field.sample(mid).kind==='air'&&!(via=rimLink(a,b)))return;
-            extra+=.25;
+            const air=field.sample(mid).kind==='air';
+            if(gapOnly&&!air)return;
+            if(air&&!(via=rimLink(a,b))){
+              const gap=gapLink(a,b);
+              if(gap==null)return;
+              extra+=gap;
+            }else extra+=.25;
           }
         }else if(drop<0){
           if(a.c.bubble===1&&drop>=-5&&d<9)extra+=5;
@@ -187,6 +216,12 @@
       for(let x=c.x-2;x<=c.x+2;x++)for(let z=c.z-2;z<=c.z+2;z++){
         const arr=field.cell(x,c.y,z)?.nodes;
         if(arr)for(const a of arr)link(a);
+      }
+      // A two-cell gap puts the launch and landing tiles three columns apart;
+      // only an open gap may use this wider reach.
+      for(const [dx,dz] of [[3,0],[-3,0],[0,3],[0,-3]]){
+        const arr=field.cell(c.x+dx,c.y,c.z+dz)?.nodes;
+        if(arr)for(const a of arr)link(a,true);
       }
       if(levels.size>1){
         for(let i=floor((b.x-18)/8);i<=floor((b.x+18)/8);i++)
@@ -284,7 +319,10 @@
     if(report)report({stage:'guide',route,visited:stats.visited});
     const canClimb=field.blocks.some(c=>c.bubble>0);
     const minHeight=canClimb?field.minY-.5:goal.y-(field.hasWater?7:.001);
-    const precise=profile===2;
+    // Profile 3 is the speed-first precise mode: fine stride, a stronger forward
+    // reward and launch probes before any rewind. Profile 2 stays the safe fallback.
+    const fast=profile===3;
+    const precise=profile===2||fast;
     let stride=precise?2:3;
     // A late retry keeps more launch velocity. Aiming directly at pad centres
     // can otherwise prune the only approach that clears two short pads in a row.
@@ -371,8 +409,8 @@
         cost=p.cost-((s.x-p.x)*dx+(s.z-p.z)*dz)/d;
         if(p.end)cost=distance(s,graph.target);
       }
-      const balanced=profile!==1&&stats.rewinds<momentumRetry;
-      const speedLead=balanced?8:5;
+      const balanced=profile!==1&&!fast&&stats.rewinds<momentumRetry;
+      const speedLead=fast?8:balanced?8:5;
       const dx=aim.x-s.x,dz=aim.z-s.z,r=max(.001,hypot(dx,dz));
       const along=(dx*s.vx+dz*s.vz)/r,cross=(dx*s.vz-dz*s.vx)/r;
       const bow=(s.yaw+4*s.omega)*Math.PI/180;
@@ -393,7 +431,7 @@
       const spin=s.omega*s.omega;
       const tracking=ice?Math.sqrt(max(guideFocus(field,p),guideFocus(field,p.ahead))):1;
       let score=cost+miss*(balanced?1.85:1.15)-steer*(air?.38:1.05)+.006*spin+
-        tracking*(balanced?2.5:1.15)*abs(cross)-(balanced?2.4:3.6)*along+
+        tracking*(balanced?2.5:1.15)*abs(cross)-(fast?5:balanced?2.4:3.6)*along+
         (balanced?6:3)*brake+14*brake*brake;
       if(wet&&g.bubble<0)score+=2+(60-s.bubbleTime)*.05;
       if(wet&&g.bubble>0&&p.next?.y>p.y+.9&&s.bubbleTime){
@@ -524,7 +562,7 @@
     }
     for(let t=0;t<ticks;t+=stride){
       if(precise&&t%12===0)saved.push({tick:t,beam,best});
-      if(precise&&graph.levels.size>1&&(stats.rewinds>=4 ||
+      if(precise&&graph.levels.size>1&&(fast||stats.rewinds>=4 ||
           stats.rewinds>0&&beam[0].s.y===start.y&&beam[0].p.y===start.y&&
           failures.size===0))probeLaunch(beam[0],t);
       const list=launches.get(t+stride)??[],lost=[];

@@ -765,7 +765,7 @@
       // END SHARED: vanilla boat constants
       const HALF_WIDTH = MODEL.halfWidth;
       const SIN = new Float32Array(65536);
-      for (let i = 0; i < SIN.length; i++) SIN[i] = F32(Math.sin(i * (2*Math.PI/65536)));
+      for (let i = 0; i < SIN.length; i++) SIN[i] = F32(Math.sin(i / SIN_SCALE));
       function mcSin(angle) { return SIN[Math.trunc(angle * SIN_SCALE) & 65535]; }
       function mcCos(angle) { return SIN[Math.trunc(angle * SIN_SCALE + 16384) & 65535]; }
 
@@ -845,8 +845,8 @@
         if (keys.w) acceleration = F32(acceleration + MODEL.forward);
         if (keys.s) acceleration = F32(acceleration - MODEL.reverse);
         const angle = F32(yaw * DEG_TO_RAD_F);
-        vx += F32(mcSin(-angle) * acceleration);
-        vz += F32(mcCos(angle) * acceleration);
+        vx += mcSin(-angle) * acceleration;
+        vz += mcCos(angle) * acceleration;
         const boxes = terrainAt.collisionBoxes?.(state.x,state.z,vx,vz);
         if (boxes?.length) return { ...collide(state.x,state.z,vx,vz,boxes), yaw, omega, tick: state.tick + 1, friction };
         return { x: state.x + vx, z: state.z + vz, vx, vz, yaw, omega, tick: state.tick + 1, friction };
@@ -2432,7 +2432,11 @@
       function solveMotion(start,foot,road) {
         const {count,ds,pts,locate,contact,field} = road;
         const {forward,halfWidth:h} = physics.MODEL;
-        const width = 72, stride = 3, horizon = 54;
+        // Multi-route courses can trade a small corner cut for lap time; simple
+        // reference lines and legacy gates stay tightly on the centre line.
+        const strict = !livePath && routes.length < 5 && obstacles.size === 0;
+        const width = strict ? 400 : 320, stride = 3, horizon = strict ? 60 : 54;
+        const floor = strict ? .3 : .08, lineLoss = strict ? 1 : .4, lineCost = strict ? 5 : 1.8;
         let beam = [{state:start,u:foot.s/ds,loss:0,score:0}];
         let winner = null, endTick = Infinity;
         for (let depth=0; depth<horizon; depth+=stride) {
@@ -2458,7 +2462,7 @@
                 // Charge slow ground per block at low speed. Per-tick drag
                 // otherwise rewards waiting forever just before a narrow crossing.
                 const weight = p.slow ? Math.min(1,Math.hypot(dx,dz)) : 1;
-                loss += (p.wall ? .012 : .2*p.focus)*d*d + 2.5*Math.max(0,.97-f2)*weight;
+                loss += (p.wall ? .012 : lineLoss*Math.max(floor,p.focus))*d*d + 2.5*Math.max(0,.97-f2)*weight;
                 if (road.compareIce) loss += Math.max(0,iceLoss(f2)-p.drag)*Math.min(1,Math.hypot(dx,dz));
                 if (u===count && (state.x-p.x)*p.tx+(state.z-p.z)*p.tz >= 0) {
                   done = true; break;
@@ -2469,7 +2473,7 @@
               const p = pts[Math.round(u)], along = vx*p.tx+vz*p.tz;
               const d = (z-p.z)*p.tx-(x-p.x)*p.tz;
               const cross = vz*p.tx-vx*p.tz;
-              const lead = 13, v = Math.max(0,along);
+              const lead = 15, v = Math.max(0,along);
               const coast = lead*v, extra = forward*lead*lead/2;
               const j = Math.min(count,Math.round(u+(coast+extra)/ds));
               const q = pts[j];
@@ -2479,8 +2483,8 @@
               const angle = (yaw+omega*5)*Math.PI/180;
               const aim = (-Math.sin(angle)*ax+Math.cos(angle)*az)/Math.sqrt(.2+ax*ax+az*az);
               const miss = az*q.tx-ax*q.tz;
-              const score = u*ds-loss+5*along-.8*p.focus*d*d-.8*Math.abs(miss)-1.4*Math.abs(cross)
-                +1.6*aim-.008*omega*omega-14*brake-24*brake*brake;
+              const score = 1.06*u*ds-loss+5.5*along-lineCost*Math.max(floor,p.focus)*d*d-.8*Math.abs(miss)-1.4*Math.abs(cross)
+                +1.6*aim-.004*omega*omega-14*brake-24*brake*brake;
               const node = {prev,keys,steps,state,u,score,loss,along,cross,d};
               if (done) {
                 const arrival = depth+steps+loss+2*d*d;
@@ -2617,7 +2621,10 @@
         return frame;
       }
       function applyGuidance(foot) {
-        const result = (foot.s<routeLength && terrainGuidance(boat,foot)) || decideGuidance(boat,foot,captureGuidance());
+        const tg = foot.s<routeLength ? terrainGuidance(boat,foot) : null;
+        const strict = !livePath && routes.length < 5 && obstacles.size === 0;
+        const dg = strict ? decideGuidance(boat,foot,captureGuidance()) : null;
+        const result = tg ? (strict ? {...tg, keys:{...tg.keys, s:dg.keys.s}} : tg) : (dg || decideGuidance(boat,foot,captureGuidance()));
         autoDecision = presentGuidance(boat,foot,result);
         autoKeys = result.keys;
         solverVisualization = null;
@@ -2710,7 +2717,7 @@
         if (!keys) { setPlaying(false); return; }
         // A generated path may terminate at the last supported centre, not at a stopping bay.
         // Pause before recording/executing an unsafe live tick; do not clamp motion or claim a finish.
-        const live = inputMode === 'auto' && (livePath || !drivingRoad?.disconnected || drivingRoad.paintedGround) ? autoDecision : null;
+        const live = inputMode === 'auto' && livePath ? autoDecision : null;
         if (live) {
           live.nextState ??= physics.step(boat,keys,terrainAt);
           if (!(live.stepClear ??= supportedSweep(boat,live.nextState) && !(livePath?.gap && autoProgress+Math.hypot(live.nextState.x-boat.x,live.nextState.z-boat.z)>=routeLength))) {
@@ -4972,7 +4979,7 @@ THE SOFTWARE.
       <div class="iRow"><h2>地形生成</h2><button id="i3more" class="iQuiet" title="水与气泡柱、断路对照和批量测试"><i data-icon="lab"></i>实验</button></div>
       <div id="i3kinds"><button data-kind="drops" aria-pressed="true"><canvas width="260" height="112"></canvas>多层跑酷</button><button data-kind="islands" aria-pressed="false"><canvas width="260" height="112"></canvas>方形冰岛</button></div>
       <div id="i3extra" hidden>
-        <div class="iRow"><label for="i3case">对照地图</label><select id="i3case"><option value="blue">蓝冰换道</option><option value="web">交错蜘蛛网</option><option value="narrow">单格绕障</option><option value="river">落水与流水</option><option value="up">上升气泡柱</option><option value="down">岩浆下拉柱</option><option value="gap">断开的冰岛</option><option value="rise">禁止跳高</option><option value="mixed">混合跑酷</option></select><button id="i3demo">载入</button></div>
+        <div class="iRow"><label for="i3case">对照地图</label><select id="i3case"><option value="blue">蓝冰换道</option><option value="web">交错蜘蛛网</option><option value="narrow">单格绕障</option><option value="thin">单格跑酷</option><option value="river">落水与流水</option><option value="up">上升气泡柱</option><option value="down">岩浆下拉柱</option><option value="gap">断开的冰岛</option><option value="rise">禁止跳高</option><option value="mixed">混合跑酷</option></select><button id="i3demo">载入</button></div>
         <div class="iRow"><button id="i3batch">随机盲测 10 张</button><button id="i3report" disabled>导出成绩</button></div>
         <p id="i3batchInfo">每张地图单独复跑，记录未完成的种子。</p>
       </div>
@@ -5004,7 +5011,7 @@ THE SOFTWARE.
   const shapes={candles:[5,6,11,9,6],bars:[7,7,9,9,16],cake:[1,1,15,15,8]};
   const materials = new Set(['ice','packed','blue','ground','block','magma','soul','water','flow','up','down','web',...Object.keys(shapes)]);
   const scale=10430.378350470453, radians=f32(Math.PI/180);
-  const sin=Float32Array.from({length:65536},(_,n)=>Math.sin(n*(2*Math.PI/65536)));
+  const sin=Float32Array.from({length:65536},(_,n)=>Math.sin(n/scale));
   // The input hook receives already damped motion. Preserve the game's float multiply
   // before adding the impulse to the double-precision world velocity.
   function propel(s,k){
@@ -5015,8 +5022,8 @@ THE SOFTWARE.
     let a=k.a!==k.d&&!k.w&&!k.s?f32(.005):0;
     if(k.w)a=f32(a+f32(.04));
     if(k.s)a=f32(a-f32(.005));
-    return {vx:s.vx+f32(a*sin[Math.trunc(-angle)&65535]),
-      vz:s.vz+f32(a*sin[Math.trunc(angle+16384)&65535]),yaw,omega};
+    return {vx:s.vx+a*sin[Math.trunc(-angle)&65535],
+      vz:s.vz+a*sin[Math.trunc(angle+16384)&65535],yaw,omega};
   }
   const wet = type => ['water','flow','up','down'].includes(type);
   const key = (x,z) => x*262144+z;
@@ -5758,6 +5765,30 @@ THE SOFTWARE.
       }
       return null;
     }
+    // A same-level gap of two cells leaves a short unsupported window. The boat
+    // crosses it in a single tick when its speed beats that window and the hull
+    // stays supported at both tick boundaries. Only offer such an edge when a
+    // straight same-height runway behind the launch node can build that speed.
+    function gapLink(a,b){
+      if(!a.c.ice||!b.c.ice)return null;
+      const dx=b.x-a.x,dz=b.z-a.z;
+      if(abs(dx)>1e-6&&abs(dz)>1e-6)return null;
+      const span=abs(dx)+abs(dz),window=span-(1+2*H);
+      if(window<=0||window>1.75)return null;
+      const sx=dx>0?1:dx<0?-1:0,sz=dz>0?1:dz<0?-1:0;
+      let run=0;
+      for(let s=.5;s<=16;s+=.5){
+        const p={x:a.x-sx*s,y:a.y,z:a.z-sz*s};
+        if(!field.clear(p,p,a.y)||field.sample(p).kind!=='ice')break;
+        run=s;
+      }
+      if(!run)return null;
+      const f=a.c.friction??.98;
+      let v=0,d=0;
+      for(let t=0;t<400&&d<run;t++){v=v*f+.04;d+=v;}
+      if(v<window+.2)return null;
+      return 1+3*window;
+    }
     let visited=0,front=[];
     while(heap.list.length&&visited<120000){
       const [cost,b]=heap.pop();
@@ -5767,15 +5798,20 @@ THE SOFTWARE.
         front.push(coord(b));
         if(front.length===48){report({stage:'flood',front,visited});front=[];}
       }
-      const link=a=>{
+      const link=(a,gapOnly=false)=>{
         if(a===b||a.cost<=cost)return;
         const d=distance(a,b),drop=a.y-b.y;
         let extra=penalty?.get(a.c)??0,via=null;
         if(abs(drop)<1e-6){
           if(d>1.6){
             const mid={x:(a.x+b.x)/2,y:a.y,z:(a.z+b.z)/2};
-            if(field.sample(mid).kind==='air'&&!(via=rimLink(a,b)))return;
-            extra+=.25;
+            const air=field.sample(mid).kind==='air';
+            if(gapOnly&&!air)return;
+            if(air&&!(via=rimLink(a,b))){
+              const gap=gapLink(a,b);
+              if(gap==null)return;
+              extra+=gap;
+            }else extra+=.25;
           }
         }else if(drop<0){
           if(a.c.bubble===1&&drop>=-5&&d<9)extra+=5;
@@ -5820,6 +5856,12 @@ THE SOFTWARE.
       for(let x=c.x-2;x<=c.x+2;x++)for(let z=c.z-2;z<=c.z+2;z++){
         const arr=field.cell(x,c.y,z)?.nodes;
         if(arr)for(const a of arr)link(a);
+      }
+      // A two-cell gap puts the launch and landing tiles three columns apart;
+      // only an open gap may use this wider reach.
+      for(const [dx,dz] of [[3,0],[-3,0],[0,3],[0,-3]]){
+        const arr=field.cell(c.x+dx,c.y,c.z+dz)?.nodes;
+        if(arr)for(const a of arr)link(a,true);
       }
       if(levels.size>1){
         for(let i=floor((b.x-18)/8);i<=floor((b.x+18)/8);i++)
@@ -5917,7 +5959,10 @@ THE SOFTWARE.
     if(report)report({stage:'guide',route,visited:stats.visited});
     const canClimb=field.blocks.some(c=>c.bubble>0);
     const minHeight=canClimb?field.minY-.5:goal.y-(field.hasWater?7:.001);
-    const precise=profile===2;
+    // Profile 3 is the speed-first precise mode: fine stride, a stronger forward
+    // reward and launch probes before any rewind. Profile 2 stays the safe fallback.
+    const fast=profile===3;
+    const precise=profile===2||fast;
     let stride=precise?2:3;
     // A late retry keeps more launch velocity. Aiming directly at pad centres
     // can otherwise prune the only approach that clears two short pads in a row.
@@ -6004,8 +6049,8 @@ THE SOFTWARE.
         cost=p.cost-((s.x-p.x)*dx+(s.z-p.z)*dz)/d;
         if(p.end)cost=distance(s,graph.target);
       }
-      const balanced=profile!==1&&stats.rewinds<momentumRetry;
-      const speedLead=balanced?8:5;
+      const balanced=profile!==1&&!fast&&stats.rewinds<momentumRetry;
+      const speedLead=fast?8:balanced?8:5;
       const dx=aim.x-s.x,dz=aim.z-s.z,r=max(.001,hypot(dx,dz));
       const along=(dx*s.vx+dz*s.vz)/r,cross=(dx*s.vz-dz*s.vx)/r;
       const bow=(s.yaw+4*s.omega)*Math.PI/180;
@@ -6026,7 +6071,7 @@ THE SOFTWARE.
       const spin=s.omega*s.omega;
       const tracking=ice?Math.sqrt(max(guideFocus(field,p),guideFocus(field,p.ahead))):1;
       let score=cost+miss*(balanced?1.85:1.15)-steer*(air?.38:1.05)+.006*spin+
-        tracking*(balanced?2.5:1.15)*abs(cross)-(balanced?2.4:3.6)*along+
+        tracking*(balanced?2.5:1.15)*abs(cross)-(fast?5:balanced?2.4:3.6)*along+
         (balanced?6:3)*brake+14*brake*brake;
       if(wet&&g.bubble<0)score+=2+(60-s.bubbleTime)*.05;
       if(wet&&g.bubble>0&&p.next?.y>p.y+.9&&s.bubbleTime){
@@ -6157,7 +6202,7 @@ THE SOFTWARE.
     }
     for(let t=0;t<ticks;t+=stride){
       if(precise&&t%12===0)saved.push({tick:t,beam,best});
-      if(precise&&graph.levels.size>1&&(stats.rewinds>=4 ||
+      if(precise&&graph.levels.size>1&&(fast||stats.rewinds>=4 ||
           stats.rewinds>0&&beam[0].s.y===start.y&&beam[0].p.y===start.y&&
           failures.size===0))probeLaunch(beam[0],t);
       const list=launches.get(t+stride)??[],lost=[];
@@ -6272,7 +6317,7 @@ THE SOFTWARE.
   'use strict';
   const {actions,startState}=physics;
   const labels=actions.map(k=>['w','a','s','d'].filter(c=>k[c]).join('').toUpperCase()||'松开');
-  const profiles=[{profile:0,width:48},{profile:1,width:48},{profile:2,width:104}];
+  const profiles=[{profile:0,width:48},{profile:1,width:48},{profile:2,width:104},{profile:3,width:200}];
   function terrain(data){
     const {spawn:{x,y,z,yaw},goal:{x0,x1,z0,z1,y:height,tolerance},blocks,unknown}=data;
     const map={version:data.version,spawn:{x,y,z,yaw},goal:{x0,x1,z0,z1,y:height},blocks:blocks.map(b=>{
@@ -6290,6 +6335,28 @@ THE SOFTWARE.
     const band=(from,to,y,type,extra={},r=2)=>{
       for(let x=-r;x<=r;x++)for(let z=from;z<to;z++)blocks.push({x,y,z,type,...extra});
     };
+    // One-tile-wide parkour with same-level gaps, offset lanes, corners and drops.
+    // Built from the screenshot-style narrow courses: hull rim support is required at
+    // every tick, while the centre may overhang or briefly cross a gap.
+    if(kind==='thin'){
+      const seen=new Set();
+      const add=(x,z,top,type='blue')=>{
+        const k=[x,top,z].join(','); if(seen.has(k))return; seen.add(k);
+        blocks.push({x,y:top-1,z,type});
+      };
+      const lane=(cells,top,type='blue')=>cells.forEach(([x,z])=>add(x,z,top,type));
+      lane(Array.from({length:5},(_,i)=>[0,i]),0);                 // start strip
+      lane(Array.from({length:4},(_,i)=>[1,6+i]),0);               // 1-block gap, offset +1
+      lane([[2,9],[3,9]],0,'packed');
+      lane(Array.from({length:5},(_,i)=>[4+i,9]),0,'packed');       // narrow right turn
+      lane(Array.from({length:5},(_,i)=>[10+i,9]),0);               // 1-block gap
+      lane([[15,9],[15,10],[15,11]],0,'ice');                       // narrow turn down
+      lane(Array.from({length:6},(_,i)=>[16,13+i]),-2,'blue');      // drop 2, offset +1
+      lane(Array.from({length:4},(_,i)=>[16,20+i]),-2,'packed');    // 1-block gap
+      lane(Array.from({length:7},(_,i)=>[14,25+i]),-4,'blue');      // drop 2, offset -2
+      lane(Array.from({length:4},(_,i)=>[14,33+i]),-4,'blue');      // 1-block gap, finish
+      return {version:4,blocks,spawn,goal:{x0:14,x1:15,z0:35,z1:37,y:-4}};
+    }
     let y=0,end=18;
     if(kind==='narrow'){
       band(-3,25,-1,'blue',{},0);
@@ -6787,7 +6854,7 @@ root.querySelectorAll('i[data-icon]').forEach(i=>i.innerHTML=icon(i.dataset.icon
 const random=()=>crypto.getRandomValues(new Uint32Array(1))[0];
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
 const names={drops:'多层跑酷',islands:'方形冰岛',mixed:'混合跑酷',river:'落水与流水',up:'上升气泡柱',down:'岩浆下拉柱',gap:'断开的冰岛',rise:'禁止跳高',
-  narrow:'单格绕障',web:'交错蜘蛛网',blue:'蓝冰换道'};
+  narrow:'单格绕障',thin:'单格跑酷',web:'交错蜘蛛网',blue:'蓝冰换道'};
 const stages={grid:'铺设间隔冰岛',start:'设置起点',shorten:'缩短间隔',try:'枚举按键',place:'确认落点',
   reject:'撤销候选',undo:'回溯上一段',finish:'延长终点冰面',decoy:'加入干扰分支',lower:'铺设下层冰面',hazard:'测试沿途障碍',
   verified:'全程复跑通过',loaded:'地图就绪',flood:'从终点反查',dead:'排除孤立区域',guide:'连接候选路线',
@@ -6942,7 +7009,7 @@ function planInfo(e){
     solved:'用独立求出的 '+s.depth+' 刻按键，从起点重新开到了终点。',failed:e.reason
   })[e.stage]);
   if(current.plans)for(const [j,p] of current.plans.entries()){
-    const item=line($('list'),'span',['平衡','优先推进','精细转向'][j]);
+    const item=line($('list'),'span',['平衡','优先推进','精细转向','极速'][j]??'方案 '+(j+1));
     line(item,'b',p?(p.result.ok?p.result.keys.length+' 刻':'未通过')+' · '+Math.round(p.ms)+' ms':'计算中');
   }
 }
@@ -7275,7 +7342,7 @@ async function selfTest(){
     counts[name]=[streams.build.length,streams.plan.length,streams.drive.length];
   }
   $('seed').value=111372;
-  for(const key of ['blue','web','narrow','river','up','down','gap','rise','islands','drops'])await test(key);
+  for(const key of ['blue','web','narrow','thin','river','up','down','gap','rise','islands','drops'])await test(key);
   $('flat').click();check(root.hidden,'平面切换异常');
   $('return').click();check(!root.hidden,'工作台切换异常');
   const menu=new MouseEvent('contextmenu',{cancelable:true,button:2});

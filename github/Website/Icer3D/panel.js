@@ -16,7 +16,7 @@ root.querySelectorAll('i[data-icon]').forEach(i=>i.innerHTML=icon(i.dataset.icon
 const random=()=>crypto.getRandomValues(new Uint32Array(1))[0];
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
 const names={drops:'多层跑酷',islands:'方形冰岛',mixed:'混合跑酷',river:'落水与流水',up:'上升气泡柱',down:'岩浆下拉柱',gap:'断开的冰岛',rise:'禁止跳高',
-  narrow:'单格绕障',web:'交错蜘蛛网',blue:'蓝冰换道'};
+  narrow:'单格绕障',thin:'单格跑酷',web:'交错蜘蛛网',blue:'蓝冰换道'};
 const stages={grid:'铺设间隔冰岛',start:'设置起点',shorten:'缩短间隔',try:'枚举按键',place:'确认落点',
   reject:'撤销候选',undo:'回溯上一段',finish:'延长终点冰面',decoy:'加入干扰分支',lower:'铺设下层冰面',hazard:'测试沿途障碍',
   verified:'全程复跑通过',loaded:'地图就绪',flood:'从终点反查',dead:'排除孤立区域',guide:'连接候选路线',
@@ -171,7 +171,7 @@ function planInfo(e){
     solved:'用独立求出的 '+s.depth+' 刻按键，从起点重新开到了终点。',failed:e.reason
   })[e.stage]);
   if(current.plans)for(const [j,p] of current.plans.entries()){
-    const item=line($('list'),'span',['平衡','优先推进','精细转向'][j]);
+    const item=line($('list'),'span',['平衡','优先推进','精细转向','极速'][j]??'方案 '+(j+1));
     line(item,'b',p?(p.result.ok?p.result.keys.length+' 刻':'未通过')+' · '+Math.round(p.ms)+' ms':'计算中');
   }
 }
@@ -504,7 +504,7 @@ async function selfTest(){
     counts[name]=[streams.build.length,streams.plan.length,streams.drive.length];
   }
   $('seed').value=111372;
-  for(const key of ['blue','web','narrow','river','up','down','gap','rise','islands','drops'])await test(key);
+  for(const key of ['blue','web','narrow','thin','river','up','down','gap','rise','islands','drops'])await test(key);
   $('flat').click();check(root.hidden,'平面切换异常');
   $('return').click();check(!root.hidden,'工作台切换异常');
   const menu=new MouseEvent('contextmenu',{cancelable:true,button:2});

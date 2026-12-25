@@ -1,0 +1,31 @@
+{
+  "name": "icer-manim",
+  "from": "User-selected one continuous boat, Manim animation style",
+  "color": {
+    "ground": "#111418",
+    "deep": "#0d1014",
+    "card": "#191e25",
+    "line": "#38424d",
+    "mute": "#a6b1be",
+    "ink": "#f4f5f7",
+    "accent": "#69d4e3",
+    "accent2": "#ffd166"
+  },
+  "type": {
+    "display": {
+      "face": "Geist",
+      "weight": 550,
+      "tracking": -0.03
+    },
+    "text": {
+      "face": "Geist",
+      "weight": 450,
+      "tracking": -0.01
+    },
+    "mono": {
+      "face": "Geist Mono",
+      "weight": 450,
+      "tracking": 0
+    }
+  }
+}

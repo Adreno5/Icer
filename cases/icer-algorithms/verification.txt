@@ -1,0 +1,21 @@
+
+Icer-算法可视化.mp4 — energy map:
+  0.0s |                              . .....           |
+  4.0s |                              ..                |
+  8.0s |                                                |
+ 12.0s |                                                |
+ 16.0s |                          .                     |
+ 20.0s |            ....... .         ..... . ..........|
+ 24.0s |... . . ..... .          ..                     |
+ 28.0s |                                                |
+
+  PASS  cadence    shot lengths [0.14, 1.66, 1.7, 2.7, 0.8, 2.4, 0.9, 3.2, 1.4, 1.6, 1.3, 3.2, 4.6, 1.75, 1.65, 3.0]  CV 0.54 (need >= 0.25)
+  PASS  rest       still 0.596  longest quiet 7.42 s
+  WARN  burst      no burst — fine for a concept without hits; --ref holds it to a reference
+  PASS  not-flat   row-profile variation 0.96 (advisory, >= 0.35)
+  PASS  audio      peak -7.5 dBFS  clipped 0  quiet 0.483
+  PASS  continuity carry score 1.00 over 5 boundaries; nothing carried at — (probe.py lists each)
+  PASS  curves     peak 82 px/frame @30 fps (search: at 10.13 s), shutter 180° (render.json); soft curves 98 % of travel, median t80 0.64
+  PASS  framing    boat wholly in frame 0–27.3 s (820 samples); wordmark wholly in frame 29–32 s (91 samples)
+
+VERDICT: PASS

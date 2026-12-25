@@ -1,0 +1,31 @@
+{
+  "name": "ice-solver",
+  "from": "IceBoatPhysicsLab / Icer control internals",
+  "color": {
+    "ground": "#06131e",
+    "deep": "#030b12",
+    "card": "#0b2232",
+    "line": "#254252",
+    "mute": "#92aebb",
+    "ink": "#edf6f9",
+    "accent": "#5dd7ee",
+    "accent2": "#f6c674"
+  },
+  "type": {
+    "display": {
+      "face": "Geist",
+      "weight": 600,
+      "tracking": -0.04
+    },
+    "text": {
+      "face": "Geist",
+      "weight": 450,
+      "tracking": -0.01
+    },
+    "mono": {
+      "face": "Geist Mono",
+      "weight": 450,
+      "tracking": 0.02
+    }
+  }
+}

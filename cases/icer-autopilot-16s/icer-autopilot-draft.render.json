@@ -1,0 +1,22 @@
+{
+ "comp": "D:\\PythonProjects\\IceBoatPhysicsLab\\cases\\icer-autopilot-16s\\comp.html",
+ "fps": 30,
+ "scale": 1,
+ "size": [
+  1920,
+  1080
+ ],
+ "shutter": 180.0,
+ "samples": "adaptive",
+ "gap_px": 24.0,
+ "samples_per_moving_frame": {
+  "4": 419
+ },
+ "workers": 4,
+ "frames": 480,
+ "still_frames": 61,
+ "cut_frames": 30,
+ "captures": 1798,
+ "seconds": 205.6,
+ "final": false
+}

@@ -3,7 +3,7 @@
   'use strict';
   const {actions,startState}=physics;
   const labels=actions.map(k=>['w','a','s','d'].filter(c=>k[c]).join('').toUpperCase()||'松开');
-  const profiles=[{profile:0,width:48},{profile:1,width:48},{profile:2,width:104}];
+  const profiles=[{profile:0,width:48},{profile:1,width:48},{profile:2,width:104},{profile:3,width:200}];
   function terrain(data){
     const {spawn:{x,y,z,yaw},goal:{x0,x1,z0,z1,y:height,tolerance},blocks,unknown}=data;
     const map={version:data.version,spawn:{x,y,z,yaw},goal:{x0,x1,z0,z1,y:height},blocks:blocks.map(b=>{
@@ -21,6 +21,28 @@
     const band=(from,to,y,type,extra={},r=2)=>{
       for(let x=-r;x<=r;x++)for(let z=from;z<to;z++)blocks.push({x,y,z,type,...extra});
     };
+    // One-tile-wide parkour with same-level gaps, offset lanes, corners and drops.
+    // Built from the screenshot-style narrow courses: hull rim support is required at
+    // every tick, while the centre may overhang or briefly cross a gap.
+    if(kind==='thin'){
+      const seen=new Set();
+      const add=(x,z,top,type='blue')=>{
+        const k=[x,top,z].join(','); if(seen.has(k))return; seen.add(k);
+        blocks.push({x,y:top-1,z,type});
+      };
+      const lane=(cells,top,type='blue')=>cells.forEach(([x,z])=>add(x,z,top,type));
+      lane(Array.from({length:5},(_,i)=>[0,i]),0);                 // start strip
+      lane(Array.from({length:4},(_,i)=>[1,6+i]),0);               // 1-block gap, offset +1
+      lane([[2,9],[3,9]],0,'packed');
+      lane(Array.from({length:5},(_,i)=>[4+i,9]),0,'packed');       // narrow right turn
+      lane(Array.from({length:5},(_,i)=>[10+i,9]),0);               // 1-block gap
+      lane([[15,9],[15,10],[15,11]],0,'ice');                       // narrow turn down
+      lane(Array.from({length:6},(_,i)=>[16,13+i]),-2,'blue');      // drop 2, offset +1
+      lane(Array.from({length:4},(_,i)=>[16,20+i]),-2,'packed');    // 1-block gap
+      lane(Array.from({length:7},(_,i)=>[14,25+i]),-4,'blue');      // drop 2, offset -2
+      lane(Array.from({length:4},(_,i)=>[14,33+i]),-4,'blue');      // 1-block gap, finish
+      return {version:4,blocks,spawn,goal:{x0:14,x1:15,z0:35,z1:37,y:-4}};
+    }
     let y=0,end=18;
     if(kind==='narrow'){
       band(-3,25,-1,'blue',{},0);

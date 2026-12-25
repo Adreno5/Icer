@@ -1,0 +1,18 @@
+{
+  "physicalReplay": {
+    "ticks": 346,
+    "exact": true
+  },
+  "seekDeterminism": {
+    "frames": 14,
+    "exact": true
+  },
+  "framingSamples": 601,
+  "offIceTicks": 0,
+  "solver": {
+    "candidates": 35,
+    "predictionTicks": 28,
+    "cumulativeDuty": 0.854449239808523
+  },
+  "pageErrors": []
+}

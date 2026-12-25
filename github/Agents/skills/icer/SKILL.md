@@ -6,7 +6,7 @@ description: "Minecraft 冰船找路与驾驶。维护 Icer 3D 工作台、平�
 
 ## 先确认目标实现
 
-- 游戏用 `Minecraft Mod` 下的 Turneler 26.3。在独立工作区里可直接从模组根目录开始。沿 `BoatPilot.controlBoat → MinecraftTerrain.volume / slice → PilotForecast → LocalPilot.next → IcerController` 核实。平面走 `IcerPathGenerator` 和 `IcerMotion`，跨层走 `ParkourPath` 和 `ParkourMotion`。每刻只发送 W、A、S、D。地形读取留在客户端线程，后台只能用不可变快照。预测晚到、地形变化或实测不符就丢弃旧结果。
+- 游戏用 `Minecraft Mod` 下的 Turneler 26.3。在独立工作区里可直接从模组根目录开始。沿 `BoatPilot.controlBoat → MinecraftTerrain.volume / slice → PilotForecast → LocalPilot.next → IcerController` 核实。平面走 `IcerPathGenerator` 和 `IcerMotion`，跨层走 `ParkourPath` 和 `ParkourMotion`。每刻只发送 W、A、S、D。地形读取留在客户端线程，后台只能用不可变快照。预测晚到、地形变化或实测不符就丢弃旧结果。客户端命令 `/ttarget` 与 `TurnelerClient.target`、`TargetPoint` 负责目标点，`TurnelerConfig.allowAirborne` 控制腾空路线。
 - 网页从 `Website` 开始。三维代码在 `Icer3D`，修改后运行 `python Icer3D/bundle.py` 和 `python Icer3D/bundle.py --check`，把生成的 `index.html` 一起提交。平面编辑器的入口在同一页，查 `findIcePath`、`terrainGuidance`、`solveMotion`、`physics.step`。后文逆动力学章节供旧版兼容。
 - 先确认目标由谁提供。网页有显式终点。游戏自动找路只看到附近地形和来向，视野尽头不能当作终点。搜索截断、无安全按键和真实到达分别记录。松键后船仍会滑行。
 
@@ -18,6 +18,14 @@ description: "Minecraft 冰船找路与驾驶。维护 Icer 3D 工作台、平�
 4. 水面、潜水、流动水、入水和气泡由 `BoatWater` 处理。连续接触开放柱顶满 60 刻才触发喷发，离开重置。上升柱可提供向上速度，岩浆柱会下拉并可能把乘客甩出。拒绝导致乘客离船的计划。不要把所有水面当成冰。
 5. 蓝冰保留约 0.989 的速度，普通冰和浮冰约 0.98。优先保留速度更多的路线，计入实际船底混合接触、绕路和换道代价。在 `IcerParameter` 统一维护可调参数。用 0、默认 18 和最大 60 复测长冰带、很短的冰带、死路与左右镜像。核对实际船位，不能只看绿线。
 6. 观察 `SearchTrace` 中的探测与淘汰，检查路线是否折返或跳到回程。小地图用 `SideCamera`、`MapGeometry`、`MapScene` 和 `BoatMapRenderer`。平路保持约 10° 侧视，按速度、前方高度变化和遮挡平滑调整。渲染不参与按键决策。分开测地图 CPU 开销、整帧耗时和规划耗时。
+
+## 窄路、单格跑酷与腾空开关
+
+- 窄路偏好：`IcerParameter.NARROW_PREFERENCE`（`narrow_preference`，默认 6，0–48，独立于 `bank_cost`）。判定时在目标格周围 ±3 个半格窗口取最大 `room`；只有局部全部为 `room=1` 的单格通道才记奖励 1，宽冰面的边缘不算窄路。它同时降低进入单格通道的路径代价并在目标评分中加 `narrowPreference × narrowness`，`NarrowPreferenceTest` 验证分叉口、独立性和宽道居中。不要把宽道的边当成窄路，否则会把线贴到岸上。
+- 窄道跟踪：`IcerRoute.isTight(s)` 以法向 `clearance < 0.6` 识别单格/极窄路段，`IcerMotion` 对其偏移损失与末端偏移乘 `NARROW_TRACKING = 4.0`。单格 L 弯、错位 1 格断口后放置蛋糕/蜡烛等障碍仍须保持船心贴线、整船支撑，不能被惯性甩到冰缘外。`ThinParkourTest` 覆盖同层一/二格断口、拐角、落差和障碍；JS 工作台的 `thin` 对照图是同一形状的三维版本。
+- 允许腾空：`TurnelerConfig.allowAirborne` 默认 `true`，在「驾驶」页切换。关闭后 `ParkourPath.find(..., allowAirborne=false)` 只保留两类边：同层连续支撑（中心距 `d ≤ 1 + 2·HULL_HALF`）与相邻格向下 1 格冰台阶（`drop == 1`，两格网格坐标差 ≤1，且不是水面）。其它上跳、断口跳跃和落差都拒绝。若船已经因外部原因在空中，仍允许搜索落点自救。`AirborneSwitchTest` 验证两格落差被禁、单格相邻冰阶梯放行和空中自救。`/ttarget` 设置的坐标与 `allowAirborne` 会进入 `PilotForecast` 缓存键，变更后重算。
+- 目标点：`/ttarget` 是客户端命令（`ClientCommandRegistrationCallback` + `ClientCommands.literal`），第一次取玩家所乘船（或玩家自身）的 `getOnPos()`，若为空气则向下最多 4 格找第一个非空气方块，经 `TargetPoint.toggle` 设为 `TurnelerClient.target`；已存在时再次执行取消。小地图用金色十字、世界内用金色方框与光柱显示，不影响按键。`TargetPointTest` 验证设置/取消与坐标。不要把命令注册到服务端或依赖服务器权限。
+- JS 3D 求解器：`IcerExperiments.profiles` 含 `profile 3`（宽度 200 的极速档），`IcerDriver.solve` 用它做更激进的前向优化；`gapLink` 仅对同层直线 2 格断口在后方有足够直道助跑且速度可达时建立引导边，船必须在单个 tick 内完成跨跃。工作台并行跑 4 档并选最快成功者，`panel.html` 的对照地图含「单格跑酷」。当前 24 张 pilot-set 24/24 通过、总刻数 1691（旧档 1722），thin 7/7 共 268 刻，`gap2-runup` 36 刻通过，`gap2-rest` 与不可达的 `gap3-runup` 安全失败；`sample('thin')` 97 刻、corner-cake 62 刻。`harness/parkour.test.mjs` 验证无干地/离冰、落差只向下且整程回放一致；`harness/parkour-blind.mjs` 和 `parkour-export.mjs` 的 24 张分层图、thin 图与 holdout 均需保持通过。
 
 ## 复查断口和落点
 
@@ -68,7 +76,7 @@ cd "../Minecraft Mod"
 4. **试按键。** 当前束搜索将 W、释放、S 与 A、不转、D 组合成九种输入。每段保持 3 刻，最多前瞻 54 刻，每层保留最多 72 个状态，按预测朝向分组保留反打机会。用实际物理逐刻模拟，结合弧长推进、沿线速度、横漂、偏移、剩余转速、制动余量和摩擦评分。以上数字是实现预算，移植前重新测量。
 5. **允许借墙。** 同时考虑自然减速、漂移和提前转头。对可到达的阻挡面，允许利用碰撞消除受阻速度，比较碰后按 W 的出口速度和通过时间。不得强制撞墙、指定 180°、直接改写速度或把地面当墙。保持路线分支连续，禁止跳到邻近回程。
 6. **闭环执行。** 每刻只发送当前输入。预测与实测位姿、速度、角速度或刻号不符时立即重算，正常最多复用 9 刻。地形、障碍、路线、初态变化后清缓存。面板只读计划，三候选只替换首刻纵向输入，显示整段压冰和相对原计划的均方根距离。反复读取不能消耗计划。
-7. **复验。** 在仓库根目录用 Node.js 26 运行下列命令。用三格宽普通冰、浮冰、蓝冰综合赛道验证直道、S 弯、直角、掉头和障碍。分别跑手绘与自动路线，按每秒 20 刻报告用时。独立检查船缘跨格时刻与区间，验证终点位置和逐刻回放。拆墙对照并记录撞前朝向、法向速度、碰后输入。另测旋转、镜像和障碍变化。用时改善与横偏变化分开报告。
+7. **复验。** 在仓库根目录用 Node.js 26 运行下列命令。用三格宽普通冰、浮冰、蓝冰综合赛道验证直道、S 弯、直角、掉头和障碍。分别跑手绘与自动路线，按每秒 20 刻报告用时。独立检查船缘跨格时刻与区间，验证终点位置和逐刻回放。拆墙对照并记录撞前朝向、法向速度、碰后输入。另测旋转、镜像和障碍变化。用时改善与横偏变化分开报告。平面自动寻路使用 `terrainGuidance/solveMotion`。多路线（路线段数 ≥5）或带障碍的赛道用竞速档：束宽 320、前瞻 54、偏移下限 0.08、偏移损失 0.4、末端偏移 1.8、纵向收益 5.5、进度 1.06、余转代价 0.004、刹车权 14/24，偏重弯道切线与圈速；非障碍且路线段数 <5 的简单赛道与门槛用例改用严格贴线档：束宽 400、前瞻 60、偏移下限 0.3、偏移损失 1、末端偏移 5，并仅在旧 `IcerGuidance` 要求 S 时补 S，保证 fast_entry 峰值横偏 ≤0.5、s_bend 末端距离 <1.5、wide_u_cut 中心线合格。三主图 road-width 限额为 lookahead ≤510、boundary ≤839、hairpin ≤692；35 图默认验收须 PASS（当前合计 7562 tick、加权 RMS 0.3787、整船离冰 297），`node --test --test-isolation=none harness/*.test.mjs` 73 项全过。改参数后两者都要重跑。
 
 ```sh
 node --test --test-isolation=none Website/harness/*.test.mjs

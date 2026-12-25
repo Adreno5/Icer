@@ -1,0 +1,19 @@
+{
+  "physicalReplay": {
+    "ticks": 346,
+    "exact": true
+  },
+  "seekDeterminism": {
+    "frames": 9,
+    "exact": true
+  },
+  "solver": {
+    "evaluations": 35,
+    "goldenIntervals": 30,
+    "predictedTicks": 28,
+    "bestCandidateVerified": true,
+    "sideSumVerified": true,
+    "WTurnDuty": 0.854449239808523
+  },
+  "pageErrors": []
+}

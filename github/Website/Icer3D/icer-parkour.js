@@ -8,7 +8,7 @@
   const shapes={candles:[5,6,11,9,6],bars:[7,7,9,9,16],cake:[1,1,15,15,8]};
   const materials = new Set(['ice','packed','blue','ground','block','magma','soul','water','flow','up','down','web',...Object.keys(shapes)]);
   const scale=10430.378350470453, radians=f32(Math.PI/180);
-  const sin=Float32Array.from({length:65536},(_,n)=>Math.sin(n*(2*Math.PI/65536)));
+  const sin=Float32Array.from({length:65536},(_,n)=>Math.sin(n/scale));
   // The input hook receives already damped motion. Preserve the game's float multiply
   // before adding the impulse to the double-precision world velocity.
   function propel(s,k){
@@ -19,8 +19,8 @@
     let a=k.a!==k.d&&!k.w&&!k.s?f32(.005):0;
     if(k.w)a=f32(a+f32(.04));
     if(k.s)a=f32(a-f32(.005));
-    return {vx:s.vx+f32(a*sin[Math.trunc(-angle)&65535]),
-      vz:s.vz+f32(a*sin[Math.trunc(angle+16384)&65535]),yaw,omega};
+    return {vx:s.vx+a*sin[Math.trunc(-angle)&65535],
+      vz:s.vz+a*sin[Math.trunc(angle+16384)&65535],yaw,omega};
   }
   const wet = type => ['water','flow','up','down'].includes(type);
   const key = (x,z) => x*262144+z;
